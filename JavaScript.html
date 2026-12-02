@@ -32,11 +32,12 @@ window.addEventListener('load', () => {
 
 /* ---------- NAV ---------- */
 function showView(v) {
-  ['input', 'jobdesk', 'output', 'foto'].forEach(x => {
+  ['input', 'jobdesk', 'lima', 'output', 'foto'].forEach(x => {
     $('view-' + x).style.display = x === v ? 'flex' : 'none';
     $('nav-' + x).classList.toggle('active', x === v);
   });
   if (v === 'jobdesk' && typeof initJobdesk === 'function') initJobdesk();
+  if (v === 'lima' && typeof initLimaMenit === 'function') initLimaMenit();
   if (v === 'foto' && typeof initFoto === 'function') initFoto();
   if (v === 'output' && !ZONES.length) loadZones();
   window.scrollTo(0, 0);
@@ -289,22 +290,54 @@ function jobdeskBoardHtml(jds) {
       </tr>`).join('')
     : '<tr><td colspan="3" class="bd-none">Belum ada jobdesk</td></tr>';
   return `<table class="jd-board-table">
-    <thead><tr><th>Menit</th><th>Kegiatan</th><th>Deskripsi</th></tr></thead>
+    <thead><tr><th>NO</th><th>Kegiatan</th><th>Deskripsi</th></tr></thead>
     <tbody>${rows}</tbody></table>`;
+}
+
+function limaClockSvg() {
+  const ticks = [];
+  for (let i = 0; i < 60; i++) {
+    const major = i % 5 === 0;
+    const a = i * 6 * Math.PI / 180;
+    const r1 = major ? 42 : 47;
+    const x1 = (60 + r1 * Math.sin(a)).toFixed(2);
+    const y1 = (60 - r1 * Math.cos(a)).toFixed(2);
+    const x2 = (60 + 51 * Math.sin(a)).toFixed(2);
+    const y2 = (60 - 51 * Math.cos(a)).toFixed(2);
+    ticks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1f5a8a" stroke-width="${major ? 1.8 : 0.7}" stroke-linecap="round"/>`);
+  }
+  return `<svg class="bd-clock" width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Jam 5 menit">
+    <circle cx="60" cy="60" r="56" fill="#fff" stroke="#1f5a8a" stroke-width="4"/>
+    <circle cx="60" cy="60" r="51" fill="none" stroke="#e8eef6" stroke-width="1"/>
+    <path d="M60 60 L60 8 A52 52 0 0 1 86 14.97 Z" fill="#f5b800" opacity="0.55"/>
+    ${ticks.join('')}
+    <line x1="60" y1="60" x2="60" y2="28" stroke="#0f2a5c" stroke-width="4" stroke-linecap="round"/>
+    <line x1="60" y1="60" x2="74" y2="35.75" stroke="#0f2a5c" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="60" cy="60" r="4" fill="#0f2a5c"/>
+  </svg>`;
+}
+
+function limaBoardHtml(lima) {
+  const list = (Array.isArray(lima) ? lima : []).slice(0, 6);
+  const rows = list.length
+    ? list.map(it => `<div class="bd-lima-item"><span class="bd-check"></span><span>${esc(it.kegiatan)}</span></div>`).join('')
+    : '<div class="bd-none">Belum ada kegiatan</div>';
+  return `<div class="bd-lima"><h3>5 MENIT SEBELUM PULANG</h3>
+    <div class="bd-lima-list">${rows}</div>
+    <div class="bd-clock-wrap">${limaClockSvg()}<div class="bd-clock-cap">5 MENIT</div></div></div>`;
 }
 
 function buildBoard(d) {
   const i = d.info;
   const jds = Array.isArray(d.jobdesks) ? d.jobdesks : [];
-  const upd = d.updated ? new Date(d.updated).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : '-';
+  const lima = Array.isArray(d.limaMenit) ? d.limaMenit : [];
   const head = `
     <div class="bd-head">
       <div><h2>KEPEMILIKAN &amp; TANGGUNG JAWAB AREA</h2><span class="bd-tag">AREA KITA · TANGGUNG JAWAB KITA · KEBANGGAAN KITA</span></div>
       <div class="bd-badge">MANAJEMEN<br>6S</div>
     </div>
     <div class="bd-zone">${esc(i.plantName)} · ${esc(i.areaName)} · ${esc(i.zoneName)}</div>`;
-  const infoBox = `<div class="bd-info"><b>INFO ZONA</b>
-        Plant: ${esc(i.plantName)}<br>Area: ${esc(i.areaName)}<br>Zona: ${esc(i.zoneName)}<br>Pembaruan: ${upd}</div>`;
+  const limaBox = limaBoardHtml(lima);
   const foot = `<div class="bd-foot"><span><b>SEIRI</b> RINGKAS</span><span><b>SEITON</b> RAPI</span><span><b>SEISO</b> RESIK</span>
       <span><b>SEIKETSU</b> RAWAT</span><span><b>SHITSUKE</b> RAJIN</span><span><b>KESELAMATAN</b></span></div>`;
   const jobBox = `<div class="bd-day bd-day-jd"><h3>JOBDESK 6S</h3>${jobdeskBoardHtml(jds)}</div>`;
@@ -315,7 +348,7 @@ function buildBoard(d) {
       <div class="row">${pics.length ? pics.map(picCard).join('') : '<div class="bd-none" style="width:100%">Belum ada PIC</div>'}</div></div>`;
     return `${head}
     ${picPanel}
-    <div class="bd-low">${jobBox}${infoBox}</div>
+    <div class="bd-low">${jobBox}${limaBox}</div>
     ${foot}`;
   }
 
@@ -327,7 +360,7 @@ function buildBoard(d) {
   }).join('');
   return `${head}
     <div class="bd-groups" style="grid-template-columns:repeat(${groups.length},1fr)">${cols}</div>
-    <div class="bd-low">${jobBox}${infoBox}</div>
+    <div class="bd-low">${jobBox}${limaBox}</div>
     ${foot}`;
 }
 

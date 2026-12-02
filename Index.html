@@ -27,6 +27,7 @@
     <div class="nav-links">
       <button class="nav-btn active" id="nav-input" onclick="showView('input')"><span>📝</span> Entri PIC</button>
       <button class="nav-btn" id="nav-jobdesk" onclick="showView('jobdesk')"><span>✅</span> Jobdesk 6S</button>
+      <button class="nav-btn" id="nav-lima" onclick="showView('lima')"><span>⏱️</span> 5 Menit</button>
       <button class="nav-btn" id="nav-output" onclick="showView('output')"><span>📋</span> Daftar Zona</button>
       <button class="nav-btn" id="nav-foto" onclick="showView('foto')"><span>📸</span> Foto</button>
     </div>
@@ -148,6 +149,7 @@
       </div>
     </section>
     <?!= include('Jobdesk'); ?>
+    <?!= include('LimaMenit'); ?>
     <?!= include('Foto'); ?>
   </main>
 
@@ -177,6 +179,7 @@
 
   <?!= include('JavaScript'); ?>
   <?!= include('JobdeskJS'); ?>
+  <?!= include('LimaMenitJS'); ?>
   <?!= include('FotoJS'); ?>
 </body>
 

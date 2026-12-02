@@ -1,0 +1,62 @@
+<section id="view-lima" class="view" style="display:none">
+<div class="card wide">
+  <div class="header" style="margin-bottom:12px">
+    <h1>5 Menit Sebelum Pulang</h1>
+    <div class="sub">Daftar kegiatan pengecekan sebelum pulang untuk setiap zona</div>
+  </div>
+
+  <form id="lmForm" onsubmit="return lmSubmit(event)">
+    <div class="grid2">
+      <div>
+        <label class="req">Plant / Line</label>
+        <select id="lmPlant" required onchange="lmOnPlantChange()"><option value="">-- Pilih Plant --</option></select>
+      </div>
+      <div>
+        <label class="req">Area</label>
+        <select id="lmArea" required onchange="lmOnAreaChange()" disabled><option value="">-- Pilih Area --</option></select>
+      </div>
+    </div>
+
+    <label class="req">Zona</label>
+    <select id="lmZone" required disabled><option value="">-- Pilih Zona --</option></select>
+
+    <div class="lm-input-head">
+      <span>Kegiatan</span><span></span>
+    </div>
+    <div id="lmRows" class="jd-rows-wrap"></div>
+    <button type="button" class="btn-sm ghost" onclick="lmAddRow()">+ Tambah Baris</button>
+
+    <button type="submit" id="lmBtnSave">Simpan Kegiatan</button>
+    <div class="msg" id="lmMsg"></div>
+  </form>
+
+  <div class="jd-list-wrap">
+    <div class="jd-list-head">
+      <h2>Daftar Kegiatan 5 Menit</h2>
+      <div class="toolbar jd-toolbar">
+        <select id="lmFilterPlant" onchange="lmRenderList()"><option value="">Semua Plant</option></select>
+        <input id="lmSearch" type="text" placeholder="Cari kegiatan / plant / area / zona..." oninput="lmRenderList()">
+        <button class="btn-sm" type="button" onclick="lmLoadList(true)">🔄 Muat Ulang</button>
+      </div>
+    </div>
+    <div id="lmCount" class="jd-count"></div>
+    <div id="lmList"><div class="empty">Memuat...</div></div>
+  </div>
+</div>
+
+<div id="lmModal" class="modal" style="display:none">
+  <div class="modal-box jd-modal-box">
+    <div class="modal-bar">
+      <b>Ubah Kegiatan 5 Menit</b>
+      <button class="btn-sm ghost" type="button" onclick="lmCloseEdit()">✖ Tutup</button>
+    </div>
+    <label class="req">Kegiatan</label>
+    <textarea id="lmEditKegiatan" maxlength="1000" placeholder="Tulis kegiatan..."></textarea>
+    <div class="jd-modal-actions">
+      <button class="btn-sm ghost" type="button" onclick="lmCloseEdit()">Batal</button>
+      <button class="btn-sm" type="button" id="lmBtnEditSave" onclick="lmSaveEdit()">Simpan Perubahan</button>
+    </div>
+    <div class="msg" id="lmEditMsg"></div>
+  </div>
+</div>
+</section>

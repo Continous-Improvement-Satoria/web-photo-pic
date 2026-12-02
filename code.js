@@ -285,8 +285,16 @@ function getZoneBoard(zoneId) {
   if (!jobdesks.length && typeof getZoneJobdesks_ === 'function') {
     jobdesks = getZoneJobdesks_(zoneId);
   }
+  let limaMenit = [];
+  if (typeof getZoneLimaMenit_ === 'function') {
+    limaMenit = getZoneLimaMenit_(zoneId);
+  }
   const jobUpdated = jobdesks.reduce((max, j) => Math.max(max, j.updatedAt || 0), 0);
-  return { info, pics, jobdesks, updated: Math.max(info.last || 0, jobUpdated) };
+  const limaUpdated = limaMenit.reduce((max, j) => Math.max(max, j.updatedAt || 0), 0);
+  return {
+    info, pics, jobdesks, limaMenit,
+    updated: Math.max(info.last || 0, jobUpdated, limaUpdated)
+  };
 }
 
 function photoDataUrl_(url) {
