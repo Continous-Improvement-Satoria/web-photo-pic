@@ -268,31 +268,54 @@ function isPackagingLine3Info_(info) {
   return line3 && aname.indexOf('PACKAGING') >= 0;
 }
 
-function getZoneBoard(zoneId) {
-  const list = getZoneList();
-  const info = list.filter(z => z.zoneId === zoneId)[0];
-  if (!info) throw new Error('Zona tidak ditemukan.');
-  const pics = getLatestPics_().filter(p => p.zoneId === zoneId)
+function boardPics_(allPics, zoneId) {
+  const key = String(zoneId || '').trim();
+  return allPics.filter(p => p.zoneId === key)
     .sort((a, b) => a.ts - b.ts)
     .map(p => {
       const f = photoDataUrl_(p.url);
       return { name: p.name, nik: p.nik, dept: p.dept, grup: p.grup, photo: f.data, err: f.err };
     });
+}
+
+function getZoneBoard(zoneId) {
+  const list = getZoneList();
+  const info = list.filter(z => z.zoneId === zoneId)[0];
+  if (!info) throw new Error('Zona tidak ditemukan.');
+  const allPics = getLatestPics_();
+  const pics = boardPics_(allPics, zoneId);
+  const line3 = isPackagingLine3Info_(info);
+
+  let zones = [];
+  if (line3) {
+    const md = getMasterData();
+    zones = md.zones
+      .filter(z => z.areaId === info.areaId)
+      .sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }))
+      .map(z => ({
+        zoneId: z.id, zoneName: z.name, pics: boardPics_(allPics, z.id)
+      }));
+  }
+
   let jobdesks = [];
-  if (isPackagingLine3Info_(info) && typeof getAreaJobdesks_ === 'function') {
+  if (line3 && typeof getAreaJobdesks_ === 'function') {
     jobdesks = getAreaJobdesks_(info.areaId);
   }
   if (!jobdesks.length && typeof getZoneJobdesks_ === 'function') {
     jobdesks = getZoneJobdesks_(zoneId);
   }
+
   let limaMenit = [];
-  if (typeof getZoneLimaMenit_ === 'function') {
+  if (line3 && typeof getAreaLimaMenit_ === 'function') {
+    limaMenit = getAreaLimaMenit_(info.areaId);
+  } else if (typeof getZoneLimaMenit_ === 'function') {
     limaMenit = getZoneLimaMenit_(zoneId);
   }
+
   const jobUpdated = jobdesks.reduce((max, j) => Math.max(max, j.updatedAt || 0), 0);
   const limaUpdated = limaMenit.reduce((max, j) => Math.max(max, j.updatedAt || 0), 0);
   return {
-    info, pics, jobdesks, limaMenit,
+    info, pics, zones, isAreaBoard: line3, jobdesks, limaMenit,
     updated: Math.max(info.last || 0, jobUpdated, limaUpdated)
   };
 }
@@ -496,34 +519,40 @@ function deletePicData(row) {
   const display = sheet.getRange(1, 1, last, PIC_HEADERS_.length).getDisplayValues();
   const I = k => idx_(hm, k);
 
+  // Hapus PERSIS baris yang diklik (tidak menyentuh baris lain).
   const target = values[r - 1];
   const zoneId = String(target[I('zoneId')] || '').trim();
-  const nik = cleanNik_(display[r - 1][I('nik')]);
-  const name = String(target[I('name')] || '').trim().toLowerCase();
-  if (!zoneId) throw new Error('Data PIC tidak valid.');
-  const key = zoneId + '|' + (nik || name);
+  const nik = String(display[r - 1][I('nik')] || '').trim();
+  const name = String(target[I('name')] || '').trim();
+  const url = String(target[I('url')] || '');
+  const label = (name || 'Tanpa Nama') + (nik ? ' (NIK ' + nik + ')' : '');
 
-  let deleted = 0;
-  for (let i = last; i >= 2; i--) {
-    const rowVals = values[i - 1];
-    const rowZone = String(rowVals[I('zoneId')] || '').trim();
-    const rowNik = cleanNik_(display[i - 1][I('nik')]);
-    const rowName = String(rowVals[I('name')] || '').trim().toLowerCase();
-    const rowKey = rowZone + '|' + (rowNik || rowName);
-    if (rowKey !== key) continue;
+  sheet.deleteRow(r);
 
-    const url = String(rowVals[I('url')] || '');
-    sheet.deleteRow(i);
-    deleted++;
-
-    const id = driveFileId_(url);
-    if (id) {
-      try { DriveApp.getFileById(id).setTrashed(true); }
-      catch (e) { console.warn('Foto lama tidak dapat dihapus: ' + (e && e.message ? e.message : e)); }
-    }
+  const id = driveFileId_(url);
+  if (id) {
+    try { DriveApp.getFileById(id).setTrashed(true); }
+    catch (e) { console.warn('Foto lama tidak dapat dihapus: ' + (e && e.message ? e.message : e)); }
   }
+
   SpreadsheetApp.flush();
-  return { success: true, message: 'Data PIC berhasil dihapus (' + deleted + ' baris).' };
+
+  // Info (hanya log): berapa baris lain dengan NIK/nama sama yang MASIH ada (kemungkinan duplikat).
+  try {
+    const remain = values.slice(1).filter((rowVals, idx) => {
+      if (idx + 2 === r) return false;
+      const rZone = String(rowVals[I('zoneId')] || '').trim();
+      if (rZone !== zoneId) return false;
+      const rNik = String(display[idx + 1][I('nik')] || '').trim();
+      const rName = String(rowVals[I('name')] || '').trim();
+      return (nik && rNik === nik) || (name && rName === name);
+    }).length;
+    console.log('deletePicData: hapus baris ' + r + ' (' + label + '). Duplikat tersisa di zona ' + zoneId + ': ' + remain);
+  } catch (e) {
+    console.warn('Cek duplikat gagal: ' + (e && e.message ? e.message : e));
+  }
+
+  return { success: true, message: 'Data PIC ' + label + ' berhasil dihapus.' };
 }
 
 // Jalankan manual dari editor untuk cek data: debugZone('1BS5')

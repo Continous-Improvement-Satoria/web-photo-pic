@@ -10,6 +10,34 @@ const LM_HEADERS_ = [
   'ZONE_NAME',
   'KEGIATAN'
 ];
+const LM_DEFAULT_ITEMS_ = [
+  'Zona kerja bebas dari barang tidak diperlukan',
+  'Tools & perlengkapan kembali ke tempatnya',
+  'Lantai dibersihkan',
+  'Jalur & akses fasilitas bebas hambatan',
+  'Sampah & sisa material dibuang pada tempatnya'
+];
+
+function lmDefaultItems_() {
+  return LM_DEFAULT_ITEMS_.map((kegiatan, i) => ({
+    id: 'DEFAULT-' + (i + 1),
+    kegiatan: kegiatan,
+    updatedAt: 0
+  }));
+}
+
+function lmMergeDefaults_(items) {
+  const out = lmDefaultItems_();
+  const seen = {};
+  out.forEach(it => { seen[it.kegiatan.toLowerCase().trim()] = true; });
+  (items || []).forEach(it => {
+    const key = String(it.kegiatan || '').toLowerCase().trim();
+    if (!key || seen[key]) return;
+    seen[key] = true;
+    out.push(it);
+  });
+  return out;
+}
 
 function getLimaMenitList() {
   const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(SHEET_LIMA);
@@ -33,9 +61,9 @@ function getLimaMenitList() {
 
 function getZoneLimaMenit_(zoneId) {
   const key = String(zoneId || '').trim();
-  if (!key) return [];
+  if (!key) return lmDefaultItems_();
   try {
-    return getLimaMenitList()
+    const saved = getLimaMenitList()
       .filter(it => String(it.zoneId || '').trim() === key)
       .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0))
       .map(it => ({
@@ -43,9 +71,29 @@ function getZoneLimaMenit_(zoneId) {
         kegiatan: it.kegiatan,
         updatedAt: it.updatedAt
       }));
+    return lmMergeDefaults_(saved);
   } catch (e) {
     console.warn('Kegiatan 5 menit zona ' + key + ' tidak dapat dimuat: ' + (e && e.message ? e.message : e));
-    return [];
+    return lmDefaultItems_();
+  }
+}
+
+function getAreaLimaMenit_(areaId) {
+  const key = String(areaId || '').trim();
+  if (!key) return lmDefaultItems_();
+  try {
+    const saved = getLimaMenitList()
+      .filter(it => String(it.areaId || '').trim() === key)
+      .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0))
+      .map(it => ({
+        id: it.id,
+        kegiatan: it.kegiatan,
+        updatedAt: it.updatedAt
+      }));
+    return lmMergeDefaults_(saved);
+  } catch (e) {
+    console.warn('Kegiatan 5 menit area ' + key + ' tidak dapat dimuat: ' + (e && e.message ? e.message : e));
+    return lmDefaultItems_();
   }
 }
 

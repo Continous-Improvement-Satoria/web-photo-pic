@@ -34,7 +34,10 @@ window.addEventListener('load', () => {
 function showView(v) {
   ['input', 'jobdesk', 'lima', 'output', 'foto'].forEach(x => {
     $('view-' + x).style.display = x === v ? 'flex' : 'none';
-    $('nav-' + x).classList.toggle('active', x === v);
+    const btn = $('nav-' + x);
+    btn.classList.toggle('active', x === v);
+    if (x === v) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   });
   if (v === 'jobdesk' && typeof initJobdesk === 'function') initJobdesk();
   if (v === 'lima' && typeof initLimaMenit === 'function') initLimaMenit();
@@ -232,7 +235,9 @@ function openBoard(zoneId) {
       $('loadingOverlay').style.display = 'none';
       CUR = d;
       console.log('BOARD', d.pics.map(p => ({ nama: p.name, grup: p.grup, foto: !!p.photo, err: p.err })));
-      $('modalTitle').textContent = `${d.info.zoneId} — ${d.info.zoneName}`;
+      $('modalTitle').textContent = d.isAreaBoard
+        ? `${d.info.areaName} · Semua Zona`
+        : `${d.info.zoneId} — ${d.info.zoneName}`;
       $('board').innerHTML = buildBoard(d);
       $('modal').style.display = 'flex';
       document.body.style.overflow = 'hidden';
@@ -324,19 +329,22 @@ function limaBoardHtml(lima) {
     : '<div class="bd-none">Belum ada kegiatan</div>';
   return `<div class="bd-lima"><h3>5 MENIT SEBELUM PULANG</h3>
     <div class="bd-lima-list">${rows}</div>
-    <div class="bd-clock-wrap">${limaClockSvg()}<div class="bd-clock-cap">5 MENIT</div></div></div>`;
+    <div class="bd-clock-wrap">${limaClockSvg()}<div class="bd-clock-cap">CLEAN AS YOU GO!</div></div></div>`;
 }
 
 function buildBoard(d) {
   const i = d.info;
   const jds = Array.isArray(d.jobdesks) ? d.jobdesks : [];
   const lima = Array.isArray(d.limaMenit) ? d.limaMenit : [];
+  const headZone = d.isAreaBoard
+    ? `${esc(i.plantName)} · ${esc(i.areaName)} · SEMUA ZONA`
+    : `${esc(i.plantName)} · ${esc(i.areaName)} · ${esc(i.zoneName)}`;
   const head = `
     <div class="bd-head">
       <div><h2>KEPEMILIKAN &amp; TANGGUNG JAWAB AREA</h2><span class="bd-tag">AREA KITA · TANGGUNG JAWAB KITA · KEBANGGAAN KITA</span></div>
       <div class="bd-badge">MANAJEMEN<br>6S</div>
     </div>
-    <div class="bd-zone">${esc(i.plantName)} · ${esc(i.areaName)} · ${esc(i.zoneName)}</div>`;
+    <div class="bd-zone">${headZone}</div>`;
   const limaBox = limaBoardHtml(lima);
   const foot = `<div class="bd-foot"><span><b>SEIRI</b> RINGKAS</span><span><b>SEITON</b> RAPI</span><span><b>SEISO</b> RESIK</span>
       <span><b>SEIKETSU</b> RAWAT</span><span><b>SHITSUKE</b> RAJIN</span><span><b>KESELAMATAN</b></span></div>`;
@@ -344,10 +352,26 @@ function buildBoard(d) {
 
   if (isNoGroupArea(i)) {
     const pics = Array.isArray(d.pics) ? d.pics : [];
-    const picPanel = `<div class="bd-day bd-nogroup-pic"><h3>NON SHIFT (TIM HARIAN)</h3>
-      <div class="row">${pics.length ? pics.map(picCard).join('') : '<div class="bd-none" style="width:100%">Belum ada PIC</div>'}</div></div>`;
+    const zoneList = (Array.isArray(d.zones) && d.zones.length)
+      ? d.zones
+      : [{ zoneId: i.zoneId, zoneName: 'NON SHIFT (TIM HARIAN)', pics: pics }];
+    const colors = ['#1f5a8a', '#1e8a4c', '#e8651a', '#7b3fa0', '#c62828', '#00838f'];
+    const zoneCol = (z, idx) => {
+      const ps = Array.isArray(z.pics) ? z.pics : [];
+      return `<div class="bd-col bd-zcol" style="--gc:${colors[idx % colors.length]}"><h3>${esc(z.zoneName || z.zoneId)}</h3>
+        <div class="bd-body">${ps.length ? ps.map(picCard).join('') : '<div class="bd-none">Belum ada PIC</div>'}</div></div>`;
+    };
+    const chunks = [[], [], []];
+    zoneList.forEach((z, idx) => {
+      if (idx === 0) chunks[0].push({ z, idx });
+      else if (idx <= 2) chunks[1].push({ z, idx });
+      else chunks[2].push({ z, idx });
+    });
+    const rows = chunks.filter(row => row.length).map(row =>
+      `<div class="bd-zrow" style="grid-template-columns:repeat(${row.length},1fr)">${row.map(it => zoneCol(it.z, it.idx)).join('')}</div>`
+    ).join('');
     return `${head}
-    ${picPanel}
+    <div class="bd-zones">${rows}</div>
     <div class="bd-low">${jobBox}${limaBox}</div>
     ${foot}`;
   }
@@ -481,7 +505,8 @@ async function downloadBoardPng() {
     }
 
     const stamp = new Date().toISOString().slice(0, 10);
-    saveBlob_(blob, 'poster_' + CUR.info.zoneId + '_' + stamp + '.png');
+    const boardKey = CUR.isAreaBoard ? CUR.info.areaId : CUR.info.zoneId;
+    saveBlob_(blob, 'poster_' + boardKey + '_' + stamp + '.png');
   } catch (e) {
     alert('Gagal membuat PNG: ' + (e && e.message ? e.message : e));
   } finally {

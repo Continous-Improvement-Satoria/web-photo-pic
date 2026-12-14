@@ -3,6 +3,13 @@ let LM_MASTER = { plants: [], areas: [], zones: [] };
 let LM_ITEMS = [];
 let LM_LOADED = false;
 let LM_EDIT = null;
+const LM_DEFAULT_ITEMS = [
+  'Zona kerja bebas dari barang tidak diperlukan',
+  'Tools & perlengkapan kembali ke tempatnya',
+  'Lantai dibersihkan',
+  'Jalur & akses fasilitas bebas hambatan',
+  'Sampah & sisa material dibuang pada tempatnya'
+];
 
 function initLimaMenit() {
   lmBuildStatic();
@@ -31,7 +38,11 @@ function lmEnsureMaster(cb) {
 
 function lmBuildStatic() {
   if ($('lmRows').childElementCount) return;
-  lmAddRow();
+  lmAddDefaultRows();
+}
+
+function lmAddDefaultRows() {
+  LM_DEFAULT_ITEMS.forEach(k => lmAddRow(k));
 }
 
 function lmAddRow(kegiatan) {
@@ -69,7 +80,7 @@ function lmAutoGrow(el) {
 function lmResetRows() {
   const wrap = $('lmRows');
   if (wrap) wrap.innerHTML = '';
-  lmAddRow();
+  lmAddDefaultRows();
 }
 
 function lmFillPlant() {
