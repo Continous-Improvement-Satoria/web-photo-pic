@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <?!= include('Style'); ?>
+  <style>
+    /* ============ HALAMAN PUBLIK 6S (tanpa admin) ============ */
+    html, body { margin:0; padding:0; background:#eef2f8; }
+    body { min-height:100vh; font-family:Inter,'Segoe UI',sans-serif; }
+
+    #pubTop { position:fixed; top:0; left:0; right:0; z-index:50; display:flex;
+      justify-content:space-between; align-items:center; gap:12px; padding:10px 16px;
+      background:rgba(15,42,92,.97); color:#fff; box-shadow:0 6px 18px rgba(15,23,42,.18); }
+    #pubTop .pub-title { font-weight:800; font-size:14px; line-height:1.2; }
+    #pubTop .pub-sub { font-size:11px; color:#c7d3e6; margin-top:2px; }
+    .pub-top-actions { display:flex; gap:8px; flex:0 0 auto; }
+    #pubBack { background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.38);
+      border-radius:9px; padding:9px 14px; font-weight:700; font-size:13px; cursor:pointer; font-family:inherit; }
+    #pubBack:hover { background:rgba(255,255,255,.26); }
+    #pubClose { background:#f5b800; color:#0f2a5c; border:none; border-radius:9px;
+      padding:9px 18px; font-weight:800; font-size:13px; cursor:pointer; font-family:inherit; }
+    #pubClose:hover { background:#ffc61a; }
+
+    /* Landing zona */
+    #pubLanding { min-height:100vh; display:flex; justify-content:center; align-items:flex-start;
+      padding:80px 16px 32px; }
+    .pub-landing-card { width:100%; max-width:560px; background:#fff; border:1px solid #E4E9F2;
+      border-radius:18px; box-shadow:0 24px 60px rgba(15,23,42,.10); padding:22px; }
+    .pub-hero { border:1px solid #E4E9F2; background:#F8FAFC; border-radius:14px; padding:18px; margin-bottom:18px; }
+    .pub-hero-plant { font-size:12px; color:#6B7785; font-weight:600; }
+    .pub-hero-name { font-size:22px; font-weight:800; color:#0f2a5c; margin-top:4px; line-height:1.2; }
+    .pub-hero-tags { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .pub-tag { display:inline-block; font-size:11px; font-weight:700; padding:3px 10px;
+      border-radius:20px; background:#EFF4FF; color:#2563EB; }
+    .pub-tag.warn { background:#FFF6ED; color:#B54708; }
+
+    .pub-menu { display:flex; flex-direction:column; gap:12px; }
+    .pub-menu-btn { display:flex; align-items:center; gap:14px; width:100%; text-align:left;
+      border:1.5px solid #D7DEE8; border-radius:14px; background:#fff; padding:16px; cursor:pointer;
+      text-decoration:none; color:inherit; font-family:inherit;
+      transition:border-color .18s, box-shadow .18s, transform .18s; }
+    .pub-menu-btn:hover { border-color:#2563EB; box-shadow:0 8px 24px rgba(16,24,40,.08); transform:translateY(-1px); }
+    .pub-menu-btn.disabled { opacity:.55; cursor:not-allowed; pointer-events:none; }
+    .pub-menu-ic { width:44px; height:44px; flex:0 0 44px; border-radius:12px; background:#EFF4FF;
+      color:#2563EB; display:flex; align-items:center; justify-content:center; }
+    .pub-menu-ic svg { width:22px; height:22px; }
+    .pub-menu-tx { display:flex; flex-direction:column; min-width:0; }
+    .pub-menu-tx b { font-size:15px; font-weight:800; }
+    .pub-menu-tx small { font-size:12px; color:#6B7785; margin-top:2px; }
+
+    .pub-pics { margin-top:16px; border-top:1px solid #E4E9F2; padding-top:14px; }
+    .pub-pics h3 { font-size:13px; font-weight:800; margin:0 0 10px; color:#0f2a5c; }
+    .pub-pic-list { display:flex; flex-wrap:wrap; gap:8px; }
+    .pub-pic { display:flex; flex-direction:column; border:1px solid #E4E9F2; border-radius:9px;
+      padding:7px 10px; background:#fff; }
+    .pub-pic b { font-size:12.5px; font-weight:700; }
+    .pub-pic span { font-size:10.5px; color:#6B7785; margin-top:1px; }
+    .pub-pic-empty { font-size:12px; color:#6B7785; }
+
+    #pubMain { padding:66px 12px 24px; display:flex; justify-content:center; }
+    #boardWrap { width:100%; max-width:1200px; overflow:hidden; border-radius:10px; }
+
+    #pubLoading { position:fixed; inset:0; background:rgba(238,242,248,.9); z-index:9999;
+      display:flex; flex-direction:column; justify-content:center; align-items:center; backdrop-filter:blur(4px); }
+    #pubLoading .loading-text { font-weight:600; text-align:center; font-size:15px;
+      line-height:1.5; color:#1B2430; font-family:Inter,'Segoe UI',sans-serif; }
+
+    #pubThanks { position:fixed; inset:0; z-index:9998; display:none; justify-content:center;
+      align-items:center; padding:24px; background:#eef2f8; }
+    #pubThanks .pub-thanks-card { background:#fff; border:1px solid #E4E9F2; border-radius:18px;
+      box-shadow:0 24px 60px rgba(15,23,42,.12); padding:40px 32px; max-width:440px; width:100%;
+      text-align:center; font-family:Inter,'Segoe UI',sans-serif; }
+    #pubThanks .pub-check { width:64px; height:64px; margin:0 auto 18px; border-radius:50%;
+      background:#ECFDF3; color:#067647; font-size:34px; font-weight:800; display:flex;
+      align-items:center; justify-content:center; }
+    #pubThanks h1 { font-size:22px; font-weight:800; margin:0 0 8px; color:#0f2a5c; }
+    #pubThanks p { font-size:14px; color:#6B7785; line-height:1.5; margin:0 0 22px; }
+    #pubThanksBtn { background:#2563EB; color:#fff; border:none; border-radius:10px;
+      padding:12px 22px; font-size:14px; font-weight:700; cursor:pointer; font-family:inherit; }
+    #pubThanksBtn:hover { background:#1D4ED8; }
+
+    @media (max-width:520px) {
+      #pubTop .pub-title { font-size:12.5px; }
+      #pubTop .pub-sub { font-size:10px; }
+      #pubBack, #pubClose { padding:8px 12px; font-size:12px; }
+      .pub-landing-card { padding:16px; }
+      .pub-hero-name { font-size:19px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="pubLoading">
+    <div class="spinner"></div>
+    <div class="loading-text" id="pubLoadingText">Memuat zona...</div>
+  </div>
+
+  <div id="pubTop" style="display:none">
+    <div>
+      <div class="pub-title" id="pubTopTitle">Papan 6S</div>
+      <div class="pub-sub" id="pubTopSub"></div>
+    </div>
+    <div class="pub-top-actions">
+      <button id="pubBack" type="button" onclick="pubBackToLanding()" style="display:none">Kembali</button>
+      <button id="pubClose" type="button" onclick="pubCloseBoard()">Tutup</button>
+    </div>
+  </div>
+
+  <!-- Halaman zona: 2 menu (Layout & Papan) -->
+  <div id="pubLanding" style="display:none">
+    <div class="pub-landing-card">
+      <div class="pub-hero">
+        <div class="pub-hero-plant" id="pubHeroPlant"></div>
+        <div class="pub-hero-name" id="pubHeroName"></div>
+        <div class="pub-hero-tags" id="pubHeroTags"></div>
+      </div>
+      <div class="pub-menu">
+        <a id="pubLayoutBtn" class="pub-menu-btn" href="#" target="_blank" rel="noopener">
+          <span class="pub-menu-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 4h16v16H4z"></path><path d="M4 9h16"></path><path d="M9 9v11"></path>
+            </svg>
+          </span>
+          <span class="pub-menu-tx"><b>Lihat Layout</b><small>Buka layout zona</small></span>
+        </a>
+        <button id="pubBoardBtn" class="pub-menu-btn" type="button" onclick="pubOpenBoard()">
+          <span class="pub-menu-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 4h7v7H4z"></path><path d="M13 4h7v7h-7z"></path>
+              <path d="M4 13h7v7H4z"></path><path d="M13 13h7v7h-7z"></path>
+            </svg>
+          </span>
+          <span class="pub-menu-tx"><b>Lihat Papan 6S</b><small>Papan kepemilikan area</small></span>
+        </button>
+      </div>
+      <div class="pub-pics">
+        <h3 id="pubPicsTitle">PIC Zona</h3>
+        <div class="pub-pic-list" id="pubPicList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Papan 6S -->
+  <div id="pubMain" style="display:none">
+    <div class="board-wrap" id="boardWrap">
+      <div id="board"></div>
+    </div>
+  </div>
+
+  <div id="pubThanks">
+    <div class="pub-thanks-card">
+      <div class="pub-check">&#10003;</div>
+      <h1 id="pubThanksTitle">Terima Kasih</h1>
+      <p id="pubThanksText">Silakan scan QR zona untuk membuka halaman ini kembali.</p>
+      <button id="pubThanksBtn" type="button" onclick="pubReload()">Buka Lagi</button>
+    </div>
+  </div>
+
+  <?!= include('PublicJS'); ?>
+</body>
+
+</html>

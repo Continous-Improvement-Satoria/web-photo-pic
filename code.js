@@ -12,7 +12,20 @@ const FALLBACK_FOLDER_NAME = 'Photo PIC Upload (Fallback)';
 /* ================================================================
    ENTRY POINT
    ================================================================ */
-function doGet() {
+function doGet(e) {
+  const params = (e && e.parameter) || {};
+  // Halaman publik khusus papan 6S: ?page=public&zone=ID (atau ?zone=ID).
+  // Link publik ini berbeda dari link admin (tanpa parameter).
+  const isPublic = params.page === 'public' || !!params.zone || !!params.z;
+
+  if (isPublic) {
+    return HtmlService.createTemplateFromFile('Public')
+      .evaluate()
+      .setTitle('Papan 6S')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  }
+
   return HtmlService.createTemplateFromFile('Index')
     .evaluate()
     .setTitle('6S Smart Zone - PIC Area')

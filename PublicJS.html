@@ -1,0 +1,358 @@
+<script>
+/* ================================================================
+   HALAMAN PUBLIK 6S - CLIENT (read-only, tanpa admin)
+   Landing: 2 menu (Lihat Layout & Lihat Papan 6S).
+   ================================================================ */
+var PUB_ZONE = '';
+var PUB_INFO = null;
+var PUB_BOARD_LOADED = false;
+
+const $ = function (id) { return document.getElementById(id); };
+const esc = function (s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+};
+const GROUPS = [
+  { k: 'A', n: 'GRUP A', c: '#1f5a8a' }, { k: 'B', n: 'GRUP B', c: '#1e8a4c' },
+  { k: 'C', n: 'GRUP C', c: '#e8651a' }, { k: 'D', n: 'GRUP D', c: '#7b3fa0' }
+];
+
+/* ---------- INIT ---------- */
+function pubInit() {
+  var done = false;
+  var start = function (zid) {
+    if (done) return;
+    done = true;
+    PUB_ZONE = String(zid || '').trim();
+    if (!PUB_ZONE) { pubNoZone(); return; }
+    pubLoad(PUB_ZONE);
+  };
+
+  var fallback = '';
+  try {
+    var sp = new URLSearchParams(window.location.search);
+    fallback = sp.get('zone') || sp.get('z') || '';
+  } catch (e) { /* diabaikan */ }
+
+  if (typeof google !== 'undefined' && google.script && google.script.url) {
+    try {
+      google.script.url.getLocation(function (loc) {
+        var p = (loc && loc.parameter) || {};
+        start(p.zone || p.z || fallback);
+      });
+      setTimeout(function () { if (!done) start(fallback); }, 3000);
+      return;
+    } catch (e) { /* lanjut ke fallback */ }
+  }
+  start(fallback);
+}
+
+function pubLoad(zoneId) {
+  PUB_ZONE = String(zoneId || '').trim();
+  google.script.run
+    .withSuccessHandler(function (d) {
+      if (!d || !d.info) { pubError('Zona tidak ditemukan.'); return; }
+      PUB_INFO = d;
+      pubRenderLanding(d);
+    })
+    .withFailureHandler(function (e) { pubError(e && e.message ? e.message : String(e)); })
+    .bcGetZoneInfo(PUB_ZONE);
+}
+
+function pubSetTop(i) {
+  i = i || {};
+  var title = $('pubTopTitle'), sub = $('pubTopSub');
+  if (title) title.textContent = (i.zoneId || '') + ' — ' + (i.zoneName || '');
+  if (sub) {
+    var parts = [];
+    if (i.plantName) parts.push(i.plantName);
+    if (i.areaId || i.areaName) parts.push((i.areaId || '') + (i.areaName ? ' — ' + i.areaName : ''));
+    sub.textContent = parts.join(' · ');
+  }
+}
+
+function pubRenderLanding(d) {
+  var i = d.info || {};
+  pubSetTop(i);
+
+  var plant = $('pubHeroPlant'), name = $('pubHeroName'), tags = $('pubHeroTags');
+  if (plant) {
+    var parts = [];
+    if (i.plantName) parts.push(i.plantName);
+    if (i.areaId || i.areaName) parts.push((i.areaId || '') + (i.areaName ? ' — ' + i.areaName : ''));
+    plant.textContent = parts.join(' · ');
+  }
+  if (name) name.textContent = (i.zoneId || '') + ' — ' + (i.zoneName || '');
+
+  var pics = Array.isArray(d.pics) ? d.pics : [];
+  if (tags) {
+    tags.innerHTML = '<span class="pub-tag">' + pics.length + ' PIC</span>' +
+      '<span class="pub-tag' + (i.layoutUrl ? '' : ' warn') + '">' +
+      (i.layoutUrl ? 'Layout tersedia' : 'Layout belum diisi') + '</span>';
+  }
+
+  var layoutBtn = $('pubLayoutBtn');
+  if (layoutBtn) {
+    if (i.layoutUrl) {
+      layoutBtn.href = i.layoutUrl;
+      layoutBtn.classList.remove('disabled');
+      layoutBtn.removeAttribute('aria-disabled');
+    } else {
+      layoutBtn.href = '#';
+      layoutBtn.classList.add('disabled');
+      layoutBtn.setAttribute('aria-disabled', 'true');
+    }
+  }
+
+  var picList = $('pubPicList');
+  if (picList) {
+    picList.innerHTML = pics.length ? pics.map(function (p) {
+      return '<div class="pub-pic"><b>' + esc(p.name) + '</b><span>' +
+        esc(p.grup) + (p.nik ? ' · NIK ' + esc(p.nik) : '') + '</span></div>';
+    }).join('') : '<div class="pub-pic-empty">Belum ada PIC terdata.</div>';
+  }
+
+  $('pubLoading').style.display = 'none';
+  $('pubTop').style.display = 'flex';
+  $('pubBack').style.display = 'none';
+  $('pubMain').style.display = 'none';
+  $('pubLanding').style.display = 'flex';
+}
+
+function pubOpenBoard() {
+  if (!PUB_ZONE) { pubNoZone(); return; }
+  if (PUB_BOARD_LOADED && $('board').innerHTML) {
+    $('pubLanding').style.display = 'none';
+    $('pubBack').style.display = 'inline-flex';
+    $('pubMain').style.display = 'flex';
+    pubFitBoard();
+    return;
+  }
+  $('pubLoadingText').textContent = 'Memuat papan 6S...';
+  $('pubLoading').style.display = 'flex';
+  google.script.run
+    .withSuccessHandler(function (d) {
+      if (!d || !d.info) { pubError('Zona tidak ditemukan.'); return; }
+      pubRenderBoard(d);
+    })
+    .withFailureHandler(function (e) { pubError(e && e.message ? e.message : String(e)); })
+    .getZoneBoard(PUB_ZONE);
+}
+
+function pubRenderBoard(d) {
+  PUB_BOARD_LOADED = true;
+  pubSetTop(d.info || {});
+  $('board').innerHTML = buildBoard(d);
+  $('pubLoading').style.display = 'none';
+  $('pubTop').style.display = 'flex';
+  $('pubLanding').style.display = 'none';
+  $('pubBack').style.display = 'inline-flex';
+  $('pubMain').style.display = 'flex';
+
+  requestAnimationFrame(function () {
+    pubFitBoard();
+    setTimeout(pubFitBoard, 80);
+  });
+}
+
+function pubBackToLanding() {
+  $('pubMain').style.display = 'none';
+  $('pubBack').style.display = 'none';
+  if (PUB_INFO) {
+    $('pubTop').style.display = 'flex';
+    $('pubLanding').style.display = 'flex';
+    return;
+  }
+  if (PUB_ZONE) { pubLoad(PUB_ZONE); return; }
+  pubNoZone();
+}
+
+/* ---------- SKALA PAPAN ---------- */
+function pubFitBoard() {
+  var b = $('board'), w = $('boardWrap');
+  if (!b || !w) return;
+  if ($('pubMain').style.display === 'none') return;
+  b.style.transform = 'none';
+  var s = w.clientWidth / 1200;
+  if (!(s > 0)) s = 1;
+  if (s > 1) s = 1;
+  b.style.transform = 'scale(' + s + ')';
+  w.style.height = Math.ceil(b.offsetHeight * s) + 'px';
+}
+
+/* ---------- PESAN / TUTUP ---------- */
+function pubShowMessage(title, text, showRetry) {
+  $('pubLoading').style.display = 'none';
+  $('pubLanding').style.display = 'none';
+  $('pubMain').style.display = 'none';
+  $('pubTop').style.display = 'none';
+  $('pubThanksTitle').textContent = title;
+  $('pubThanksText').textContent = text;
+  $('pubThanksBtn').style.display = showRetry ? 'inline-flex' : 'none';
+  $('pubThanks').style.display = 'flex';
+}
+
+function pubNoZone() {
+  pubShowMessage('Scan QR Zona', 'Halaman ini hanya dapat dibuka melalui QR code zona 6S.', false);
+}
+
+function pubError(msg) {
+  pubShowMessage('Gagal Memuat', String(msg || 'Terjadi kesalahan.'), true);
+}
+
+function pubCloseBoard() {
+  pubShowMessage('Terima Kasih', 'Silakan scan QR zona untuk membuka halaman ini kembali.', true);
+}
+
+function pubReload() {
+  $('pubThanks').style.display = 'none';
+  if (PUB_INFO) {
+    $('pubTop').style.display = 'flex';
+    $('pubMain').style.display = 'none';
+    $('pubBack').style.display = 'none';
+    $('pubLanding').style.display = 'flex';
+    return;
+  }
+  try { window.location.reload(); } catch (e) {
+    try { window.top.location.reload(); } catch (e2) { /* diabaikan */ }
+  }
+}
+
+/* ================================================================
+   RENDER PAPAN (salinan read-only dari modul admin)
+   ================================================================ */
+function picCard(p) {
+  const photoStyle = p.photo
+    ? ` style="background-image:url(&quot;${esc(p.photo)}&quot;)"`
+    : '';
+  return `<div class="pic">
+    <div class="ph"${photoStyle}></div>
+    <div class="nm">${esc(p.name)}</div>
+    <div class="id"style="color:#c62828">${p.nik ? `NIK: ${esc(p.nik)}` : 'NIK belum terisi'}</div>
+    <div class="dp">${esc(p.dept)}</div>
+    ${!p.photo && p.err ? `<div class="dp" style="color:#c62828">Foto gagal: ${esc(p.err).substring(0, 80)}</div>` : ''}</div>`;
+}
+
+function isLine3(info) {
+  const pid = String(info.plantId || '').toUpperCase();
+  const pname = String(info.plantName || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  return pid === 'A03' || pname === 'PLANT 3' || pname === 'LINE 3';
+}
+
+function isNoGroupArea(info) {
+  const aname = String(info.areaName || '').toUpperCase();
+  return isLine3(info) && aname.indexOf('PACKAGING') >= 0;
+}
+
+function hideGroupD(info) {
+  return isLine3(info);
+}
+
+function jobdeskBoardHtml(jds) {
+  const list = jds.slice(0, 5);
+  const rows = list.length
+    ? list.map((j, idx) => `<tr>
+        <td class="jd-board-menit">${idx + 1}</td>
+        <td class="jd-board-kegiatan">${esc(j.kegiatan)}</td>
+        <td class="jd-board-kriteria">${esc(j.kriteria) || '-'}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="3" class="bd-none">Belum ada jobdesk</td></tr>';
+  return `<table class="jd-board-table">
+    <thead><tr><th>NO</th><th>Kegiatan</th><th>Deskripsi</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+function limaClockSvg() {
+  const ticks = [];
+  for (let i = 0; i < 60; i++) {
+    const major = i % 5 === 0;
+    const a = i * 6 * Math.PI / 180;
+    const r1 = major ? 42 : 47;
+    const x1 = (60 + r1 * Math.sin(a)).toFixed(2);
+    const y1 = (60 - r1 * Math.cos(a)).toFixed(2);
+    const x2 = (60 + 51 * Math.sin(a)).toFixed(2);
+    const y2 = (60 - 51 * Math.cos(a)).toFixed(2);
+    ticks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1f5a8a" stroke-width="${major ? 1.8 : 0.7}" stroke-linecap="round"/>`);
+  }
+  return `<svg class="bd-clock" width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Jam 5 menit">
+    <circle cx="60" cy="60" r="56" fill="#fff" stroke="#1f5a8a" stroke-width="4"/>
+    <circle cx="60" cy="60" r="51" fill="none" stroke="#e8eef6" stroke-width="1"/>
+    <path d="M60 60 L60 8 A52 52 0 0 1 86 14.97 Z" fill="#f5b800" opacity="0.55"/>
+    ${ticks.join('')}
+    <line x1="60" y1="60" x2="60" y2="28" stroke="#0f2a5c" stroke-width="4" stroke-linecap="round"/>
+    <line x1="60" y1="60" x2="74" y2="35.75" stroke="#0f2a5c" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="60" cy="60" r="4" fill="#0f2a5c"/>
+  </svg>`;
+}
+
+function limaBoardHtml(lima) {
+  const list = (Array.isArray(lima) ? lima : []).slice(0, 6);
+  const rows = list.length
+    ? list.map(it => `<div class="bd-lima-item"><span class="bd-check"></span><span>${esc(it.kegiatan)}</span></div>`).join('')
+    : '<div class="bd-none">Belum ada kegiatan</div>';
+  return `<div class="bd-lima"><h3>5 MENIT SEBELUM PULANG</h3>
+    <div class="bd-lima-list">${rows}</div>
+    <div class="bd-clock-wrap">${limaClockSvg()}<div class="bd-clock-cap">CLEAN AS YOU GO!</div></div></div>`;
+}
+
+function buildBoard(d) {
+  const i = d.info;
+  const jds = Array.isArray(d.jobdesks) ? d.jobdesks : [];
+  const lima = Array.isArray(d.limaMenit) ? d.limaMenit : [];
+  const headZone = d.isAreaBoard
+    ? `${esc(i.plantName)} · ${esc(i.areaName)} · SEMUA ZONA`
+    : `${esc(i.plantName)} · ${esc(i.areaName)} · ${esc(i.zoneName)}`;
+  const head = `
+    <div class="bd-head">
+      <div><h2>KEPEMILIKAN &amp; TANGGUNG JAWAB AREA</h2><span class="bd-tag">AREA KITA · TANGGUNG JAWAB KITA · KEBANGGAAN KITA</span></div>
+      <div class="bd-badge">MANAJEMEN<br>6S</div>
+    </div>
+    <div class="bd-zone">${headZone}</div>`;
+  const limaBox = limaBoardHtml(lima);
+  const foot = `<div class="bd-foot"><span><b>SEIRI</b> RINGKAS</span><span><b>SEITON</b> RAPI</span><span><b>SEISO</b> RESIK</span>
+      <span><b>SEIKETSU</b> RAWAT</span><span><b>SHITSUKE</b> RAJIN</span><span><b>KESELAMATAN</b></span></div>`;
+  const jobBox = `<div class="bd-day bd-day-jd"><h3>JOBDESK 6S</h3>${jobdeskBoardHtml(jds)}</div>`;
+
+  if (isNoGroupArea(i)) {
+    const pics = Array.isArray(d.pics) ? d.pics : [];
+    const zoneList = (Array.isArray(d.zones) && d.zones.length)
+      ? d.zones
+      : [{ zoneId: i.zoneId, zoneName: 'NON SHIFT (TIM HARIAN)', pics: pics }];
+    const colors = ['#1f5a8a', '#1e8a4c', '#e8651a', '#7b3fa0', '#c62828', '#00838f'];
+    const zoneCol = (z, idx) => {
+      const ps = Array.isArray(z.pics) ? z.pics : [];
+      return `<div class="bd-col bd-zcol" style="--gc:${colors[idx % colors.length]}"><h3>${esc(z.zoneName || z.zoneId)}</h3>
+        <div class="bd-body">${ps.length ? ps.map(picCard).join('') : '<div class="bd-none">Belum ada PIC</div>'}</div></div>`;
+    };
+    const chunks = [[], [], []];
+    zoneList.forEach((z, idx) => {
+      if (idx === 0) chunks[0].push({ z, idx });
+      else if (idx <= 2) chunks[1].push({ z, idx });
+      else chunks[2].push({ z, idx });
+    });
+    const rows = chunks.filter(row => row.length).map(row =>
+      `<div class="bd-zrow" style="grid-template-columns:repeat(${row.length},1fr)">${row.map(it => zoneCol(it.z, it.idx)).join('')}</div>`
+    ).join('');
+    return `${head}
+    <div class="bd-zones">${rows}</div>
+    <div class="bd-low">${jobBox}${limaBox}</div>
+    ${foot}`;
+  }
+
+  const groups = GROUPS.filter(g => !(hideGroupD(i) && g.k === 'D'));
+  const cols = groups.map(g => {
+    const ps = d.pics.filter(p => p.grup === g.k);
+    return `<div class="bd-col" style="--gc:${g.c}"><h3>${g.n}</h3>
+      <div class="bd-body">${ps.length ? ps.map(picCard).join('') : '<div class="bd-none">Belum ada PIC</div>'}</div></div>`;
+  }).join('');
+  return `${head}
+    <div class="bd-groups" style="grid-template-columns:repeat(${groups.length},1fr)">${cols}</div>
+    <div class="bd-low">${jobBox}${limaBox}</div>
+    ${foot}`;
+}
+
+/* ---------- BOOTSTRAP ---------- */
+window.addEventListener('load', pubInit);
+window.addEventListener('resize', pubFitBoard);
+</script>

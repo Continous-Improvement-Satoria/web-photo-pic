@@ -284,12 +284,12 @@
 
 /* ============================================
    CETAK POSTER ASLI DARI PREVIEW
-   UKURAN PDF F4: 210 x 330 mm
+   UKURAN PDF A4: 297 x 210 mm (Landscape)
    ============================================ */
 
 @page {
-  size: 210mm 330mm;
-  margin: 0;
+  size: 297mm 210mm;
+  margin: 3mm;
 }
 
 @media print {
@@ -319,7 +319,7 @@
     max-width: none !important;
     max-height: none !important;
     margin: 0 !important;
-    padding: 5mm !important;
+    padding: 0 !important;
     border: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
@@ -352,15 +352,15 @@
 
   /* Cetak BOARD ASLI, tidak membuat ulang layout */
   #board {
-    width: var(--f4-board-width, 1200px) !important;
+    width: var(--a4-board-width, 1200px) !important;
     max-width: none !important;
 
     transform: none !important;
     transform-origin: top left !important;
 
-    zoom: var(--f4-board-scale, 0.63) !important;
+    zoom: var(--a4-board-scale, 0.92) !important;
 
-    margin: 0 !important;
+    margin: 0 auto !important;
     overflow: visible !important;
   }
 

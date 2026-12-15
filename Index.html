@@ -16,6 +16,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
 
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+
 </head>
 
 <body>
@@ -87,6 +89,19 @@
           </svg>
         </span>
         <span class="sidebar-label">Foto</span>
+      </button>
+
+      <button class="sidebar-link" id="nav-barcode" type="button" onclick="bcShow()">
+        <span class="sidebar-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 5v14"></path>
+            <path d="M8 5v14"></path>
+            <path d="M12 5v14"></path>
+            <path d="M16 5v14"></path>
+            <path d="M20 5v14"></path>
+          </svg>
+        </span>
+        <span class="sidebar-label">Cetak Barcode</span>
       </button>
     </nav>
 
@@ -211,6 +226,7 @@
     <?!= include('Jobdesk'); ?>
     <?!= include('LimaMenit'); ?>
     <?!= include('Foto'); ?>
+    <?!= include('Barcode'); ?>
   </main>
 
   <!-- ============ MODAL PREVIEW ============ -->
@@ -224,8 +240,8 @@
             <option value="pdf">PDF</option>
           </select>
           <select id="dlOrient" style="display:none" disabled>
-            <option value="portrait">Vertical (F4)</option>
-            <option value="landscape">Landscape (F4)</option>
+            <option value="landscape" selected>Landscape (A4)</option>
+            <option value="portrait">Vertical (A4)</option>
           </select>
           <button class="btn-sm" onclick="downloadBoard()">⬇️ Unduh</button>
           <button class="btn-sm ghost" onclick="closeModal()">✖ Tutup</button>
@@ -241,6 +257,7 @@
   <?!= include('JobdeskJS'); ?>
   <?!= include('LimaMenitJS'); ?>
   <?!= include('FotoJS'); ?>
+  <?!= include('BarcodeJS'); ?>
 </body>
 
 </html>

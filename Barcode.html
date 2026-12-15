@@ -1,0 +1,144 @@
+<section id="view-barcode" class="view" style="display:none">
+  <style>
+    /* ============ CETAK BARCODE ZONA (terisolasi) ============ */
+    #view-barcode .bc-options { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap;
+      border:1px solid var(--border-color); background:#F8FAFC; border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+    #view-barcode .bc-opt { display:flex; flex-direction:column; gap:7px; }
+    #view-barcode .bc-opt-right { align-items:flex-end; text-align:right; }
+    #view-barcode .bc-opt-label { font-size:11px; font-weight:800; letter-spacing:.4px; text-transform:uppercase;
+      color:var(--muted-color); margin:0; }
+    #view-barcode .bc-radio { display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600;
+      color:#344054; margin:0; cursor:pointer; }
+    #view-barcode .bc-radio input { width:auto; margin:0; }
+    #view-barcode .bc-url-info { font-size:11px; color:var(--muted-color); max-width:460px; word-break:break-all; }
+    #view-barcode .bc-actions { display:flex; gap:8px; }
+    #view-barcode .bc-count { font-size:12px; font-weight:600; color:var(--muted-color); margin-bottom:10px; }
+    #view-barcode .bc-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:12px; }
+    #view-barcode .bc-item { display:flex; gap:12px; align-items:center; border:1px solid var(--border-color);
+      border-radius:12px; padding:10px 12px; background:#fff; cursor:pointer;
+      transition:border-color .18s, box-shadow .18s; }
+    #view-barcode .bc-item:hover { border-color:#C9D4E4; box-shadow:var(--shadow-md); }
+    #view-barcode .bc-item.selected { border-color:var(--primary-color); box-shadow:0 0 0 2px rgba(37,99,235,.15); }
+    #view-barcode .bc-check { width:18px; height:18px; flex:0 0 18px; margin:0; accent-color:var(--primary-color); cursor:pointer; }
+    #view-barcode .bc-qr { width:54px; height:54px; flex:0 0 54px; background:#fff; border:1px solid var(--border-color);
+      border-radius:6px; padding:2px; }
+    #view-barcode .bc-qr svg { width:100%; height:100%; display:block; }
+    #view-barcode .bc-meta { min-width:0; }
+    #view-barcode .bc-zt { font-weight:700; font-size:13.5px; line-height:1.25; }
+    #view-barcode .bc-zs { font-size:11px; color:var(--muted-color); margin-top:2px; }
+    #view-barcode .bc-tag { display:inline-block; margin-top:6px; font-size:10px; font-weight:700;
+      padding:2px 8px; border-radius:20px; background:#EFF4FF; color:var(--primary-color); }
+    #view-barcode .bc-tag.warn { background:#FFF6ED; color:#B54708; }
+    #view-barcode .btn-sm:disabled { opacity:.5; cursor:not-allowed; }
+
+    /* ============ HALAMAN ZONA (hasil scan) ============ */
+    #bcZoneModal .bc-zone-box { max-width:640px; }
+    #bcZoneModal .bc-zone-hero { border:1px solid var(--border-color); background:#F8FAFC; border-radius:12px;
+      padding:16px; margin-bottom:16px; }
+    #bcZoneModal .bc-zone-plant { font-size:12px; color:var(--muted-color); font-weight:600; }
+    #bcZoneModal .bc-zone-name { font-size:20px; font-weight:800; color:#0f2a5c; margin-top:4px; line-height:1.2; }
+    #bcZoneModal .bc-zone-tags { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+    #bcZoneModal .bc-zone-tags .bc-tag { margin-top:0; }
+    #bcZoneModal .bc-zone-tags a { text-decoration:none; }
+    #bcZoneModal .bc-zone-h3 { font-size:14px; font-weight:800; margin:0 0 10px; }
+    #bcZoneModal .bc-zone-pics { display:flex; flex-direction:column; gap:8px; max-height:46vh; overflow:auto; }
+    #bcZoneModal .bc-zone-pic { display:flex; justify-content:space-between; gap:12px; align-items:center;
+      border:1px solid var(--border-color); border-radius:10px; padding:10px 12px; background:#fff; }
+    #bcZoneModal .bc-zone-pic b { font-size:14px; }
+    #bcZoneModal .bc-zone-pic span { font-size:11.5px; color:var(--muted-color); white-space:nowrap; }
+
+    /* ============ AREA CETAK (dibuat dinamis di body) ============ */
+    #bcPrint { display:none; background:#fff; color:#111; line-height:1.25;
+      font-family:'Segoe UI',Roboto,Arial,sans-serif; }
+    #bcPrint .bc-big-page { page-break-after:always; break-after:page; }
+    #bcPrint .bc-big-page:last-child { page-break-after:auto; break-after:auto; }
+    #bcPrint .bc-big-label { width:100%; max-width:170mm; margin:0 auto; border:3px solid #0f2a5c;
+      border-radius:5mm; padding:10mm; text-align:center; }
+    #bcPrint .bc-big-head { display:flex; align-items:center; justify-content:space-between; gap:10px;
+      border-bottom:3px solid #f5b800; padding-bottom:5mm; margin-bottom:6mm; }
+    #bcPrint .bc-big-brand { display:flex; align-items:center; gap:4mm; text-align:left; }
+    #bcPrint .bc-big-logo { width:15mm; height:15mm; flex:0 0 15mm; border-radius:3mm;
+      background:linear-gradient(135deg,#3B82F6,#1D4ED8); color:#fff; font-weight:800; font-size:6mm;
+      display:flex; align-items:center; justify-content:center; }
+    #bcPrint .bc-big-brand-t { font-weight:800; font-size:4.6mm; line-height:1.15; color:#0f2a5c; }
+    #bcPrint .bc-big-brand-s { font-size:3mm; color:#666; margin-top:1mm; }
+    #bcPrint .bc-big-badge { border:0.6mm solid #0f2a5c; border-radius:2mm; padding:2mm 3mm;
+      font-size:2.8mm; font-weight:800; line-height:1.2; color:#0f2a5c; white-space:nowrap; }
+    #bcPrint .bc-big-zone { font-size:7mm; font-weight:800; color:#0f2a5c; line-height:1.15; }
+    #bcPrint .bc-big-area { font-size:3.6mm; color:#333; margin-top:1.5mm; }
+    #bcPrint .bc-big-qr { width:92mm; height:92mm; margin:6mm auto; }
+    #bcPrint .bc-big-qr svg { width:100%; height:100%; display:block; }
+    #bcPrint .bc-big-cap { font-size:3.8mm; font-weight:800; color:#0f2a5c; letter-spacing:.2mm; }
+    #bcPrint .bc-big-url { font-size:2.5mm; color:#777; word-break:break-all; margin-top:2.5mm; }
+
+    #bcPrint .bc-sheet { display:grid; grid-template-columns:repeat(2,1fr); gap:6mm; }
+    #bcPrint .bc-label { border:1.5px solid #0f2a5c; border-radius:2.5mm; padding:4mm;
+      display:flex; gap:4mm; align-items:center; break-inside:avoid; page-break-inside:avoid; }
+    #bcPrint .bc-label-qr { width:32mm; height:32mm; flex:0 0 32mm; }
+    #bcPrint .bc-label-qr svg { width:100%; height:100%; display:block; }
+    #bcPrint .bc-label-body { min-width:0; }
+    #bcPrint .bc-label-t { font-size:3.8mm; font-weight:800; color:#0f2a5c; line-height:1.2; }
+    #bcPrint .bc-label-s { font-size:2.8mm; color:#444; margin-top:1.5mm; }
+    #bcPrint .bc-label-cap { font-size:2.6mm; font-weight:700; color:#1f5a8a; margin-top:2mm; }
+
+    @media (max-width:768px) {
+      #nav-barcode .sidebar-label { white-space:normal; line-height:1.05; font-size:8.5px; }
+      #view-barcode .bc-opt-right { align-items:flex-start; text-align:left; }
+      #view-barcode .bc-actions { width:100%; }
+      #view-barcode .bc-actions .btn-sm { flex:1 1 auto; }
+    }
+  </style>
+
+  <div class="card wide">
+    <div class="header" style="margin-bottom:12px">
+      <h1>Cetak Barcode Zona</h1>
+      <div class="sub">Cetak QR code per zona untuk ditempel di area. Scan QR membuka halaman zona publik (layout &amp; papan 6S, tanpa menu admin).</div>
+    </div>
+
+    <div class="toolbar">
+      <select id="bcPlant" onchange="bcRenderList()">
+        <option value="">Semua Plant</option>
+      </select>
+      <select id="bcArea" onchange="bcRenderList()">
+        <option value="">Semua Area</option>
+      </select>
+      <input id="bcSearch" type="text" placeholder="Cari zona / area / plant..." oninput="bcRenderList()">
+      <button class="btn-sm ghost" type="button" onclick="bcSelectAll()">Pilih semua</button>
+      <button class="btn-sm ghost" type="button" onclick="bcLoad(true)">Muat Ulang</button>
+    </div>
+
+    <div class="bc-options">
+      <div class="bc-opt">
+        <label class="bc-opt-label">Format cetak</label>
+        <label class="bc-radio"><input type="radio" name="bcMode" value="big" checked onchange="bcUpdateActions()"> Label besar (1 zona / halaman)</label>
+        <label class="bc-radio"><input type="radio" name="bcMode" value="sheet" onchange="bcUpdateActions()"> Lembar A4 (banyak label)</label>
+      </div>
+      <div class="bc-opt bc-opt-right">
+        <div class="bc-url-info" id="bcUrlInfo"></div>
+        <div class="bc-actions">
+          <button class="btn-sm" type="button" id="bcBtnPrint" onclick="bcPrint()">Cetak</button>
+          <button class="btn-sm ghost" type="button" id="bcBtnPng" onclick="bcDownloadPng()">Unduh PNG</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bc-count" id="bcCount"></div>
+    <div id="bcList" class="bc-list"><div class="empty">Memuat...</div></div>
+    <div class="msg" id="bcMsg"></div>
+  </div>
+</section>
+
+<!-- Halaman zona yang terbuka saat QR dipindai -->
+<div id="bcZoneModal" class="modal" style="display:none">
+  <div class="modal-box bc-zone-box">
+    <div class="modal-bar">
+      <b id="bcZoneTitle">Zona</b>
+      <div>
+        <a id="bcZoneLayoutBtn" class="btn-sm" href="#" target="_blank" rel="noopener" style="display:none">Buka Layout</a>
+        <button class="btn-sm" type="button" id="bcZoneBoardBtn" onclick="bcZoneOpenBoard()">Lihat Papan 6S</button>
+        <button class="btn-sm ghost" type="button" onclick="bcZoneClose()">Tutup</button>
+      </div>
+    </div>
+    <div id="bcZoneBody" class="bc-zone-body"><div class="empty">Memuat...</div></div>
+  </div>
+</div>

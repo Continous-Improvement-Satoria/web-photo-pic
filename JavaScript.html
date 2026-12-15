@@ -390,7 +390,7 @@ function buildBoard(d) {
 
 
 /* ============================================
-   CETAK PREVIEW LANGSUNG KE PDF F4
+   CETAK PREVIEW LANGSUNG KE PDF A4
    Tidak menggunakan canvas atau jsPDF
    Tidak menggambar ulang foto
    ============================================ */
@@ -518,6 +518,78 @@ async function downloadBoardPng() {
   }
 }
 
+/* Override spasi vertikal & ukuran foto khusus cetak A4.
+   Nilai fallback var = nilai desain sekarang, jadi preview layar tidak berubah. */
+function a4PrintOverrideCss_() {
+  return [
+    '#board .bd-head{padding:calc(10px * var(--a4-vp,1)) 20px}',
+    '#board .bd-zone{padding:calc(6px * var(--a4-vp,1)) 20px 0}',
+    '#board .bd-groups{padding:calc(14px * var(--a4-vp,1)) 24px}',
+    '#board .bd-col h3{padding:calc(6px * var(--a4-vp,1))}',
+    '#board .bd-col .bd-body{padding:calc(8px * var(--a4-vp,1));gap:calc(10px * var(--a4-vp,1))}',
+    '#board .bd-groups .pic{padding:calc(2px * var(--a4-vp,1))}',
+    '#board .bd-groups .pic .ph{width:var(--a4-ph,184px);height:var(--a4-ph,184px);margin:0 auto calc(6px * var(--a4-vp,1))}',
+    '#board .bd-low{padding:0 24px calc(14px * var(--a4-vp,1))}',
+    '#board .bd-day h3{padding:calc(10px * var(--a4-vp,1))}',
+    '#board .bd-day .pic .ph{width:var(--a4-ph,184px);height:var(--a4-ph,184px);margin:0 auto calc(6px * var(--a4-vp,1))}',
+    '#board .bd-zones .pic .ph{margin:0 auto calc(6px * var(--a4-vp,1))}',
+    '#board .bd-day .row{padding:calc(12px * var(--a4-vp,1));gap:calc(14px * var(--a4-vp,1))}',
+    '#board .bd-lima h3{padding:calc(7px * var(--a4-vp,1)) 6px}',
+    '#board .bd-lima-list{padding:calc(8px * var(--a4-vp,1)) 10px;gap:calc(6px * var(--a4-vp,1))}',
+    '#board .bd-clock-wrap{padding:calc(8px * var(--a4-vp,1));gap:calc(5px * var(--a4-vp,1))}',
+    '#board .bd-foot{padding:calc(14px * var(--a4-vp,1))}',
+    '#board .bd-zones{padding:calc(8px * var(--a4-vp,1)) 10px;gap:calc(8px * var(--a4-vp,1))}',
+    '#board .bd-zrow{gap:calc(8px * var(--a4-vp,1))}',
+    '#board .bd-zones .bd-col h3{padding:calc(4px * var(--a4-vp,1))}',
+    '#board .bd-zones .bd-col .bd-body{padding:calc(5px * var(--a4-vp,1));gap:calc(6px * var(--a4-vp,1))}',
+    '#board .bd-zones .pic{width:var(--a4-phz,175px)}',
+    '#board .jd-board-table th{padding:calc(6px * var(--a4-vp,1)) 10px}',
+    '#board .jd-board-table td{padding:calc(5px * var(--a4-vp,1)) 10px}'
+  ].join('\n');
+}
+
+function styleEl_(id, media) {
+  let el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement('style');
+    el.id = id;
+    if (media) el.media = media;
+    document.head.appendChild(el);
+  }
+  return el;
+}
+
+/* Cari kompresi terkecil agar tinggi poster (pada skala lebar) muat 1 halaman.
+   c=0 = desain asli; c=1 = paling rapat (spasi 0.25x, foto 0.4x). */
+function a4AutoFit_(board, budget) {
+  const root = document.documentElement;
+  const apply = c => {
+    const vp = 1 - 0.75 * c;
+    const ph = 184 * (1 - 0.6 * c);
+    const phz = 175 * (1 - 0.6 * c);
+    root.style.setProperty('--a4-vp', vp.toFixed(4));
+    root.style.setProperty('--a4-ph', ph.toFixed(2) + 'px');
+    root.style.setProperty('--a4-phz', phz.toFixed(2) + 'px');
+    void board.offsetHeight;
+    return board.scrollHeight;
+  };
+  let c = 0;
+  if (apply(0) > budget) {
+    if (apply(1) > budget) {
+      c = 1;
+    } else {
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 14; i++) {
+        const mid = (lo + hi) / 2;
+        if (apply(mid) > budget) lo = mid; else hi = mid;
+      }
+      c = hi;
+    }
+  }
+  apply(c);
+  return board.scrollHeight;
+}
+
 function downloadBoardPdf() {
   if (!CUR) {
     alert('Silakan buka pratinjau zona terlebih dahulu.');
@@ -536,47 +608,80 @@ function downloadBoardPdf() {
   }
 
   const orient = $('dlOrient');
-  const landscape = orient && orient.value === 'landscape';
-  const pageWidth = landscape ? 330 : 210;
-  const pageHeight = landscape ? 210 : 330;
-  const margin = 5;
+  const landscape = !orient || orient.value !== 'portrait';
+  const pageWidth = landscape ? 297 : 210;
+  const pageHeight = landscape ? 210 : 297;
+  const margin = 3;
 
-  const boardWidth = board.offsetWidth;
-  const boardHeight = board.scrollHeight;
-  if (!boardWidth || !boardHeight) {
-    alert('Ukuran poster tidak valid.');
-    return;
+  const root = document.documentElement;
+
+  const overrides = a4PrintOverrideCss_();
+  const printStyle = styleEl_('printPageStyle', 'print');
+  printStyle.textContent =
+    '@page { size: ' + pageWidth + 'mm ' + pageHeight + 'mm; margin: ' + margin + 'mm; }\n' +
+    overrides;
+
+  const measureStyle = styleEl_('a4MeasureStyle', 'all');
+  measureStyle.textContent = overrides;
+
+  const oldTransform = board.style.transform;
+  const oldZoom = board.style.zoom;
+  const restoreBoard = () => {
+    board.style.transform = oldTransform;
+    board.style.zoom = oldZoom;
+  };
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    measureStyle.remove();
+    root.style.removeProperty('--a4-vp');
+    root.style.removeProperty('--a4-ph');
+    root.style.removeProperty('--a4-phz');
+    root.style.removeProperty('--a4-board-width');
+    root.style.removeProperty('--a4-board-scale');
+  };
+
+  try {
+    board.style.transform = 'none';
+    board.style.zoom = '1';
+
+    const boardWidth = board.offsetWidth;
+    const boardHeight = board.scrollHeight;
+    if (!boardWidth || !boardHeight) {
+      restoreBoard();
+      cleanup();
+      alert('Ukuran poster tidak valid.');
+      return;
+    }
+
+    const mmToPx = 96 / 25.4;
+    const availableWidth = (pageWidth - margin * 2) * mmToPx;
+    const availableHeight = (pageHeight - margin * 2) * mmToPx * 0.99;
+    const scaleWidth = availableWidth / boardWidth;
+    const heightBudget = availableHeight / scaleWidth;
+
+    const fittedHeight = a4AutoFit_(board, heightBudget);
+    const scale = fittedHeight > heightBudget
+      ? availableHeight / fittedHeight
+      : scaleWidth;
+
+    root.style.setProperty('--a4-board-width', boardWidth + 'px');
+    root.style.setProperty('--a4-board-scale', String(scale));
+
+    restoreBoard();
+    measureStyle.remove();
+    void board.offsetHeight;
+
+    window.addEventListener('afterprint', cleanup, { once: true });
+    window.print();
+    setTimeout(cleanup, 30000);
+  } catch (e) {
+    restoreBoard();
+    cleanup();
+    alert('Gagal menyiapkan cetak: ' + (e && e.message ? e.message : e));
   }
-
-  const mmToPx = 96 / 25.4;
-  const availableWidth = (pageWidth - margin * 2) * mmToPx;
-  const availableHeight = (pageHeight - margin * 2) * mmToPx;
-  const scale = Math.min(
-    availableWidth / boardWidth,
-    availableHeight / boardHeight,
-    1
-  ) * 0.98;
-
-  let style = $('f4PageStyle');
-  if (!style) {
-    style = document.createElement('style');
-    style.id = 'f4PageStyle';
-    document.head.appendChild(style);
-  }
-  style.textContent =
-    '@page { size: ' + pageWidth + 'mm ' + pageHeight + 'mm; margin:0; }';
-
-  document.documentElement.style.setProperty(
-    '--f4-board-width',
-    boardWidth + 'px'
-  );
-  document.documentElement.style.setProperty(
-    '--f4-board-scale',
-    String(scale)
-  );
-
-  void board.offsetHeight;
-  window.print();
 }
 
 

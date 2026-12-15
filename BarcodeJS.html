@@ -1,0 +1,408 @@
+<script>
+/* ================================================================
+   CETAK BARCODE ZONA - CLIENT (modul terpisah)
+   Bergantung pada helper global yang sudah ada: $, esc, openBoard,
+   saveBlob_, html2canvas. Tidak mengubah modul lain.
+   ================================================================ */
+var BC_DATA = null;
+var BC_LOADED = false;
+var BC_SEL = {};
+var BC_LAST_ZONE = '';
+
+/* ---------- NAVIGASI MENU ---------- */
+function bcShow() {
+  document.querySelectorAll('.view').forEach(function (s) { s.style.display = 'none'; });
+  var v = document.getElementById('view-barcode');
+  if (v) v.style.display = 'flex';
+  document.querySelectorAll('.sidebar-link').forEach(function (b) {
+    b.classList.remove('active');
+    b.removeAttribute('aria-current');
+  });
+  var btn = document.getElementById('nav-barcode');
+  if (btn) { btn.classList.add('active'); btn.setAttribute('aria-current', 'page'); }
+  initBarcode();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- INIT DATA ---------- */
+function initBarcode() {
+  if (BC_LOADED) { bcRenderList(); return; }
+  var list = document.getElementById('bcList');
+  if (list) list.innerHTML = '<div class="empty">Memuat...</div>';
+  google.script.run
+    .withSuccessHandler(function (d) {
+      BC_DATA = d || { webAppUrl: '', zones: [] };
+      BC_LOADED = true;
+      bcInitFilters();
+      bcRenderList();
+    })
+    .withFailureHandler(function (e) {
+      if (list) list.innerHTML = '<div class="empty">Gagal memuat: ' + esc(e.message) + '</div>';
+    })
+    .bcGetBarcodeData();
+}
+
+function bcLoad(force) {
+  if (force) { BC_LOADED = false; BC_DATA = null; }
+  initBarcode();
+}
+
+function bcInitFilters() {
+  var plantSel = document.getElementById('bcPlant');
+  var areaSel = document.getElementById('bcArea');
+  var zones = (BC_DATA && BC_DATA.zones) || [];
+  var curP = plantSel.value, curA = areaSel.value;
+  var plants = new Map(), areas = new Map();
+  zones.forEach(function (z) {
+    plants.set(z.plantId, z.plantName);
+    areas.set(z.areaId, z.areaName);
+  });
+
+  plantSel.innerHTML = '<option value="">Semua Plant</option>';
+  plants.forEach(function (n, id) { plantSel.add(new Option(n, id)); });
+  areaSel.innerHTML = '<option value="">Semua Area</option>';
+  areas.forEach(function (n, id) { areaSel.add(new Option(id + ' — ' + n, id)); });
+  plantSel.value = curP;
+  areaSel.value = curA;
+
+  var info = document.getElementById('bcUrlInfo');
+  if (info) {
+    if (BC_DATA && BC_DATA.webAppUrl) {
+      info.innerHTML = 'Tautan scan: <b>' + esc(BC_DATA.webAppUrl) + '</b>';
+    } else {
+      info.innerHTML = '<span style="color:#B42318;font-weight:700">URL web app belum tersedia. Deploy web app (/exec) lalu cetak ulang.</span>';
+    }
+  }
+}
+
+/* ---------- LIST & FILTER ---------- */
+function bcRenderList() {
+  if (!BC_DATA) return;
+  var p = bcVal('bcPlant'), a = bcVal('bcArea'), q = (bcVal('bcSearch') || '').toLowerCase().trim();
+  var list = (BC_DATA.zones || []).filter(function (z) {
+    return (!p || z.plantId === p) && (!a || z.areaId === a) &&
+      (!q || (z.zoneId + ' ' + z.zoneName + ' ' + z.areaId + ' ' + z.areaName + ' ' + z.plantName).toLowerCase().indexOf(q) >= 0);
+  });
+
+  var el = document.getElementById('bcList');
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">Tidak ada zona.</div>';
+    bcUpdateCount(0);
+    bcUpdateActions();
+    return;
+  }
+
+  el.innerHTML = list.map(function (z) {
+    var sel = !!BC_SEL[z.zoneId];
+    var url = bcTargetUrl(z.zoneId);
+    var qr = url ? bcQrSvg(url, 3) : '';
+    var hasLayout = !!z.layoutUrl;
+    return '<label class="bc-item' + (sel ? ' selected' : '') + '" data-zone="' + esc(z.zoneId) + '">' +
+      '<input type="checkbox" class="bc-check" ' + (sel ? 'checked' : '') + ' onchange="bcToggle(this)">' +
+      '<div class="bc-qr">' + qr + '</div>' +
+      '<div class="bc-meta">' +
+        '<div class="bc-zt">' + esc(z.zoneId) + ' — ' + esc(z.zoneName) + '</div>' +
+        '<div class="bc-zs">' + esc(z.plantName) + ' · ' + esc(z.areaId) + ' — ' + esc(z.areaName) + '</div>' +
+        '<span class="bc-tag' + (hasLayout ? '' : ' warn') + '">' + (hasLayout ? 'Layout tersedia' : 'Layout belum diisi') + '</span>' +
+      '</div>' +
+    '</label>';
+  }).join('');
+
+  bcUpdateCount(list.length);
+  bcUpdateActions();
+}
+
+function bcToggle(cb) {
+  var item = cb.closest('.bc-item');
+  if (!item) return;
+  var zoneId = item.getAttribute('data-zone');
+  BC_SEL[zoneId] = !!cb.checked;
+  item.classList.toggle('selected', !!cb.checked);
+  bcUpdateCount();
+  bcUpdateActions();
+}
+
+function bcSelectAll() {
+  var checks = Array.prototype.slice.call(document.querySelectorAll('#bcList .bc-check'));
+  if (!checks.length) return;
+  var allChecked = checks.every(function (c) { return c.checked; });
+  checks.forEach(function (c) {
+    c.checked = !allChecked;
+    bcToggle(c);
+  });
+}
+
+function bcSelectedZones() {
+  if (!BC_DATA) return [];
+  return (BC_DATA.zones || []).filter(function (z) { return !!BC_SEL[z.zoneId]; });
+}
+
+function bcUpdateCount(total) {
+  var el = document.getElementById('bcCount');
+  if (!el) return;
+  var selCount = bcSelectedZones().length;
+  var shown = (total != null) ? total : document.querySelectorAll('#bcList .bc-item').length;
+  el.textContent = selCount + ' zona dipilih · ' + shown + ' zona ditampilkan';
+}
+
+function bcUpdateActions() {
+  var ok = bcSelectedZones().length > 0 && !!(BC_DATA && BC_DATA.webAppUrl);
+  ['bcBtnPrint', 'bcBtnPng'].forEach(function (id) {
+    var b = document.getElementById(id);
+    if (b) b.disabled = !ok;
+  });
+}
+
+/* ---------- HELPER ---------- */
+function bcVal(id) { var el = document.getElementById(id); return el ? el.value : ''; }
+function bcMode() {
+  var el = document.querySelector('input[name="bcMode"]:checked');
+  return el ? el.value : 'big';
+}
+
+function bcTargetUrl(zoneId) {
+  var base = (BC_DATA && BC_DATA.webAppUrl) || '';
+  if (!base) return '';
+  var sep = base.indexOf('?') >= 0 ? '&' : '?';
+  return base + sep + 'page=public&zone=' + encodeURIComponent(zoneId);
+}
+
+function bcQrSvg(url, cellSize) {
+  if (typeof qrcode !== 'function') {
+    return '<div style="font-size:9px;color:#B42318;text-align:center;padding-top:18px">QR lib belum termuat</div>';
+  }
+  try {
+    var qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    return qr.createSvgTag({ cellSize: cellSize || 4, margin: 2, scalable: true });
+  } catch (e) {
+    return '<div style="font-size:9px;color:#B42318;text-align:center;padding-top:18px">QR gagal</div>';
+  }
+}
+
+function bcMsg(text, ok) {
+  var m = document.getElementById('bcMsg');
+  if (!m) return;
+  m.textContent = text;
+  m.className = 'msg ' + (ok ? 'ok' : 'err');
+}
+
+/* ---------- RENDER LABEL CETAK ---------- */
+function bcPrintRoot() {
+  var el = document.getElementById('bcPrint');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'bcPrint';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function bcBigHtml(zones) {
+  return zones.map(function (z) {
+    var url = bcTargetUrl(z.zoneId);
+    return '<div class="bc-big-page"><div class="bc-big-label">' +
+      '<div class="bc-big-head">' +
+        '<div class="bc-big-brand"><div class="bc-big-logo">6S</div>' +
+          '<div><div class="bc-big-brand-t">6S SMART ZONE</div><div class="bc-big-brand-s">PT Satoria</div></div>' +
+        '</div>' +
+        '<div class="bc-big-badge">MANAJEMEN<br>6S</div>' +
+      '</div>' +
+      '<div class="bc-big-zone">' + esc(z.zoneId) + ' — ' + esc(z.zoneName) + '</div>' +
+      '<div class="bc-big-area">' + esc(z.plantName) + ' · ' + esc(z.areaId) + ' — ' + esc(z.areaName) + '</div>' +
+      '<div class="bc-big-qr">' + bcQrSvg(url, 6) + '</div>' +
+      '<div class="bc-big-cap">SCAN UNTUK MELIHAT LAYOUT &amp; PAPAN 6S</div>' +
+      '<div class="bc-big-url">' + esc(url) + '</div>' +
+    '</div></div>';
+  }).join('');
+}
+
+function bcSheetHtml(zones) {
+  return '<div class="bc-sheet">' + zones.map(function (z) {
+    var url = bcTargetUrl(z.zoneId);
+    return '<div class="bc-label">' +
+      '<div class="bc-label-qr">' + bcQrSvg(url, 4) + '</div>' +
+      '<div class="bc-label-body">' +
+        '<div class="bc-label-t">' + esc(z.zoneId) + ' — ' + esc(z.zoneName) + '</div>' +
+        '<div class="bc-label-s">' + esc(z.plantName) + ' · ' + esc(z.areaId) + ' — ' + esc(z.areaName) + '</div>' +
+        '<div class="bc-label-cap">Scan: layout &amp; papan 6S</div>' +
+      '</div>' +
+    '</div>';
+  }).join('') + '</div>';
+}
+
+/* ---------- CETAK ---------- */
+function bcPrint() {
+  var zones = bcSelectedZones();
+  if (!zones.length) { bcMsg('Pilih minimal satu zona terlebih dahulu.', false); return; }
+  if (!BC_DATA || !BC_DATA.webAppUrl) { bcMsg('URL web app belum tersedia. Deploy web app (/exec) lalu cetak ulang.', false); return; }
+
+  var root = bcPrintRoot();
+  root.innerHTML = bcMode() === 'sheet' ? bcSheetHtml(zones) : bcBigHtml(zones);
+
+  var style = document.createElement('style');
+  style.id = 'bcPrintStyle';
+  style.media = 'print';
+  style.textContent =
+    '@page{size:A4 portrait;margin:8mm}' +
+    'html body > *:not(#bcPrint){display:none!important}' +
+    'html body #bcPrint{display:block!important}';
+  document.head.appendChild(style);
+
+  var cleaned = false;
+  var cleanup = function () { if (cleaned) return; cleaned = true; style.remove(); };
+  window.addEventListener('afterprint', cleanup, { once: true });
+  setTimeout(cleanup, 30000);
+
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () { window.print(); });
+  });
+}
+
+/* ---------- UNDUH PNG ---------- */
+function bcDownloadPng() {
+  var zones = bcSelectedZones();
+  if (!zones.length) { bcMsg('Pilih minimal satu zona terlebih dahulu.', false); return; }
+  if (!BC_DATA || !BC_DATA.webAppUrl) { bcMsg('URL web app belum tersedia. Deploy web app (/exec) lalu cetak ulang.', false); return; }
+  if (typeof window.html2canvas !== 'function') { bcMsg('Library PNG belum termuat. Muat ulang halaman.', false); return; }
+
+  var mode = bcMode();
+  var root = bcPrintRoot();
+  root.innerHTML = mode === 'sheet' ? bcSheetHtml(zones) : bcBigHtml(zones);
+
+  var prev = {
+    display: root.style.display, position: root.style.position, left: root.style.left,
+    top: root.style.top, width: root.style.width, background: root.style.background
+  };
+  root.style.display = 'block';
+  root.style.position = 'fixed';
+  root.style.left = '-10000px';
+  root.style.top = '0';
+  root.style.width = mode === 'sheet' ? '210mm' : '170mm';
+  root.style.background = '#fff';
+
+  var restore = function () {
+    root.style.display = prev.display;
+    root.style.position = prev.position;
+    root.style.left = prev.left;
+    root.style.top = prev.top;
+    root.style.width = prev.width;
+    root.style.background = prev.background;
+    root.innerHTML = '';
+  };
+
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () {
+      window.html2canvas(root, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false })
+        .then(function (canvas) {
+          return new Promise(function (resolve) { canvas.toBlob(resolve, 'image/png'); });
+        })
+        .then(function (blob) {
+          if (!blob) { bcMsg('Gagal membuat PNG.', false); return; }
+          var stamp = new Date().toISOString().slice(0, 10);
+          saveBlob_(blob, 'barcode_zona_' + stamp + '.png');
+        })
+        .catch(function (e) {
+          bcMsg('Gagal membuat PNG: ' + (e && e.message ? e.message : e), false);
+        })
+        .then(restore, restore);
+    });
+  });
+}
+
+/* ---------- HALAMAN ZONA (HASIL SCAN) ---------- */
+function bcOpenZone(zoneId) {
+  BC_LAST_ZONE = String(zoneId || '').trim();
+  if (!BC_LAST_ZONE) return;
+  var modal = document.getElementById('bcZoneModal');
+  var body = document.getElementById('bcZoneBody');
+  document.getElementById('bcZoneTitle').textContent = 'Zona ' + BC_LAST_ZONE;
+  document.getElementById('bcZoneLayoutBtn').style.display = 'none';
+  document.getElementById('bcZoneBoardBtn').style.display = 'none';
+  body.innerHTML = '<div class="empty">Memuat...</div>';
+  modal.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+
+  google.script.run
+    .withSuccessHandler(bcRenderZone)
+    .withFailureHandler(function (e) {
+      body.innerHTML = '<div class="empty">Gagal memuat: ' + esc(e.message) + '</div>';
+    })
+    .bcGetZoneInfo(BC_LAST_ZONE);
+}
+
+function bcRenderZone(d) {
+  var i = (d && d.info) || {};
+  document.getElementById('bcZoneTitle').textContent = (i.zoneId || '') + ' — ' + (i.zoneName || '');
+
+  var layoutBtn = document.getElementById('bcZoneLayoutBtn');
+  if (i.layoutUrl) {
+    layoutBtn.href = i.layoutUrl;
+    layoutBtn.style.display = 'inline-flex';
+  } else {
+    layoutBtn.style.display = 'none';
+  }
+  document.getElementById('bcZoneBoardBtn').style.display = 'inline-flex';
+
+  var pics = (d && d.pics) || [];
+  var picsHtml = pics.length ? pics.map(function (p) {
+    return '<div class="bc-zone-pic"><b>' + esc(p.name) + '</b><span>' +
+      esc(p.grup) + (p.nik ? ' · NIK ' + esc(p.nik) : '') + '</span></div>';
+  }).join('') : '<div class="empty">Belum ada PIC terdata.</div>';
+
+  var areaLink = (i.zoneLayoutUrl && i.areaLayoutUrl && i.zoneLayoutUrl !== i.areaLayoutUrl)
+    ? '<a class="btn-sm ghost" href="' + esc(i.areaLayoutUrl) + '" target="_blank" rel="noopener">Buka Layout Area</a>'
+    : '';
+
+  document.getElementById('bcZoneBody').innerHTML =
+    '<div class="bc-zone-hero">' +
+      '<div class="bc-zone-plant">' + esc(i.plantName || '') + ' · ' + esc(i.areaId || '') + ' — ' + esc(i.areaName || '') + '</div>' +
+      '<div class="bc-zone-name">' + esc(i.zoneId || '') + ' — ' + esc(i.zoneName || '') + '</div>' +
+      '<div class="bc-zone-tags">' +
+        '<span class="bc-tag">' + pics.length + ' PIC</span>' +
+        '<span class="bc-tag' + (i.layoutUrl ? '' : ' warn') + '">' + (i.layoutUrl ? 'Layout tersedia' : 'Layout belum diisi') + '</span>' +
+        areaLink +
+      '</div>' +
+    '</div>' +
+    '<h3 class="bc-zone-h3">PIC Zona</h3>' +
+    '<div class="bc-zone-pics">' + picsHtml + '</div>';
+}
+
+function bcZoneOpenBoard() {
+  bcZoneClose();
+  if (typeof openBoard === 'function') openBoard(BC_LAST_ZONE);
+}
+
+function bcZoneClose() {
+  var modal = document.getElementById('bcZoneModal');
+  if (modal) modal.style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+/* ---------- DETEKSI SCAN (QUERY ?zone=...) ---------- */
+function bcHandleDeepLink() {
+  if (typeof google === 'undefined' || !google.script || !google.script.url) return;
+  try {
+    google.script.url.getLocation(function (loc) {
+      var params = (loc && loc.parameter) || {};
+      var zid = params.zone || params.z || '';
+      if (zid) bcOpenZone(zid);
+    });
+  } catch (e) { /* diabaikan */ }
+}
+
+/* ---------- BOOTSTRAP ---------- */
+window.addEventListener('load', function () {
+  document.querySelectorAll('.sidebar-link').forEach(function (link) {
+    if (link.id === 'nav-barcode') return;
+    link.addEventListener('click', function () {
+      var v = document.getElementById('view-barcode');
+      if (v) v.style.display = 'none';
+      var b = document.getElementById('nav-barcode');
+      if (b) { b.classList.remove('active'); b.removeAttribute('aria-current'); }
+    }, true);
+  });
+  bcHandleDeepLink();
+});
+</script>
