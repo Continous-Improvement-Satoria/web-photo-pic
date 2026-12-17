@@ -262,7 +262,8 @@ function picCard(p) {
   const photoStyle = p.photo
     ? ` style="background-image:url(&quot;${esc(p.photo)}&quot;)"`
     : '';
-  return `<div class="pic">
+  const rowAttr = p.row ? ` data-row="${esc(p.row)}"` : '';
+  return `<div class="pic"${rowAttr}>
     <div class="ph"${photoStyle}></div>
     <div class="nm">${esc(p.name)}</div>
     <div class="id"style="color:#c62828">${p.nik ? `NIK: ${esc(p.nik)}` : 'NIK belum terisi'}</div>

@@ -246,12 +246,14 @@ function getLatestPics_() {
     }
     if (!map[key] || ts >= map[key].ts) {
       map[key] = {
+        row: rowIndex + 2,
         ts, zoneId, name, dept: String(r[I('dept')] || ''),
         grup: normGrup_(r[I('grup')]), url, nik
       };
     }
   });
-  return Object.keys(map).map(k => map[k]);
+  const latest = Object.keys(map).map(k => map[k]);
+  return typeof picOrderAttachPics_ === 'function' ? picOrderAttachPics_(latest) : latest;
 }
 
 function getZoneList() {
@@ -283,11 +285,17 @@ function isPackagingLine3Info_(info) {
 
 function boardPics_(allPics, zoneId) {
   const key = String(zoneId || '').trim();
+  const comparator = typeof picOrderCompare_ === 'function'
+    ? picOrderCompare_
+    : (a, b) => a.ts - b.ts;
   return allPics.filter(p => p.zoneId === key)
-    .sort((a, b) => a.ts - b.ts)
+    .sort(comparator)
     .map(p => {
       const f = photoDataUrl_(p.url);
-      return { name: p.name, nik: p.nik, dept: p.dept, grup: p.grup, photo: f.data, err: f.err };
+      return {
+        row: p.row, name: p.name, nik: p.nik, dept: p.dept, grup: p.grup,
+        photo: f.data, err: f.err, order: p.order
+      };
     });
 }
 
@@ -452,6 +460,9 @@ function updatePicData(payload) {
   const headers = sheet.getRange(1, 1, 1, PIC_HEADERS_.length).getDisplayValues()[0];
   const hm = hmap_(headers);
   const set = (key, val) => sheet.getRange(row, idx_(hm, key) + 1).setValue(val);
+  const oldZoneId = String(sheet.getRange(row, idx_(hm, 'zoneId') + 1).getValue() || '').trim();
+  const oldGrup = normGrup_(sheet.getRange(row, idx_(hm, 'grup') + 1).getValue());
+  const newGrup = normGrup_(grup);
 
   set('plant', plantName);
   set('areaId', areaId);
@@ -461,8 +472,11 @@ function updatePicData(payload) {
   set('name', name);
   sheet.getRange(row, idx_(hm, 'nik') + 1).setNumberFormat('@').setValue(nik);
   set('dept', dept);
-  set('grup', normGrup_(grup));
+  set('grup', newGrup);
   set('notes', notes);
+  if ((oldZoneId !== zoneId || oldGrup !== newGrup) && typeof picOrderClear_ === 'function') {
+    picOrderClear_(sheet, row);
+  }
   SpreadsheetApp.flush();
 
   return { success: true, message: 'Data PIC berhasil diperbarui.' };
@@ -730,6 +744,8 @@ function setupHeaders() {
   // Kolom I (NIK) menggunakan format teks
   sheet.getRange(2, 9, sheet.getMaxRows() - 1, 1)
     .setNumberFormat('@');
+
+  if (typeof picOrderEnsureColumn_ === 'function') picOrderEnsureColumn_(sheet);
 
   SpreadsheetApp.flush();
 

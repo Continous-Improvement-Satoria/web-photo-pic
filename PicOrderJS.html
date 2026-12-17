@@ -1,0 +1,385 @@
+<style>
+  #picOrderHint {
+    display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+    margin:0 0 10px; padding:7px 10px; border-radius:8px; background:#EEF4FF;
+    color:#1D4ED8; font-size:12px; font-weight:600;
+  }
+  #picOrderHint .pic-order-status { font-weight:700; }
+  #picOrderHint .pic-order-status.ok { color:#1b8a3a; }
+  #picOrderHint .pic-order-status.err { color:#c62828; }
+  #picOrderHint .pic-order-status.saving { color:#8a5a00; }
+  #modal #board .pic[data-row] {
+    -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; cursor:grab;
+  }
+  #modal #board .pic[data-row].pic-order-active {
+    opacity:.25; outline:2px dashed #2563EB; outline-offset:2px; border-radius:8px;
+  }
+  .pic-order-ghost {
+    position:fixed !important; left:0 !important; top:0 !important;
+    z-index:2000 !important; margin:0 !important; pointer-events:none !important;
+    transform-origin:top left; overflow:hidden; opacity:.96 !important;
+    background:#fff !important; outline:2px solid #2563EB !important; outline-offset:0;
+    border-radius:8px !important;
+    box-shadow:0 14px 34px rgba(15,23,42,.28) !important;
+  }
+  body.pic-order-dragging { overflow:hidden; }
+</style>
+<script>
+(function () {
+  var HOLD_MS = 450;
+  var MOVE_TOL = 8;
+  var state = null;
+  var lastTouchAt = 0;
+  var statusTimer = null;
+
+  function setStatus_(text, kind, sticky) {
+    var el = document.getElementById('picOrderStatus');
+    if (!el) return;
+    clearTimeout(statusTimer);
+    el.textContent = text || '';
+    el.className = 'pic-order-status' + (kind ? ' ' + kind : '');
+    if (text && !sticky) {
+      statusTimer = setTimeout(function () {
+        el.textContent = '';
+        el.className = 'pic-order-status';
+      }, 2400);
+    }
+  }
+
+  function cardsIn_(container) {
+    return Array.prototype.slice.call(container.children).filter(function (el) {
+      return el.classList && el.classList.contains('pic');
+    });
+  }
+
+  function updateCurOrders_(map) {
+    if (typeof CUR === 'undefined' || !CUR) return;
+    var lists = [CUR.pics || []];
+    (CUR.zones || []).forEach(function (z) { lists.push(z.pics || []); });
+    lists.forEach(function (list) {
+      list.forEach(function (p) {
+        if (Object.prototype.hasOwnProperty.call(map, p.row)) {
+          p.order = map[p.row];
+        }
+      });
+    });
+  }
+
+  function updateGhost_(st, clientX, clientY) {
+    if (!st.ghost) return;
+    var x = clientX - st.grabOffsetX;
+    var y = clientY - st.grabOffsetY;
+    st.ghost.style.transform =
+      'translate(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px) scale(' +
+      st.scaleX.toFixed(5) + ',' + st.scaleY.toFixed(5) + ')';
+  }
+
+  function findDropTarget_(container, card, clientX, clientY) {
+    var siblings = cardsIn_(container).filter(function (el) { return el !== card; });
+    if (!siblings.length) return null;
+    var horizontal = String(getComputedStyle(container).flexDirection || '').indexOf('row') === 0;
+    if (!horizontal) {
+      for (var i = 0; i < siblings.length; i++) {
+        var r = siblings[i].getBoundingClientRect();
+        if (clientY < r.top + r.height / 2) return siblings[i];
+      }
+      return null;
+    }
+    for (var j = 0; j < siblings.length; j++) {
+      var rect = siblings[j].getBoundingClientRect();
+      if (clientY >= rect.top && clientY <= rect.bottom) {
+        if (clientX < rect.left + rect.width / 2) return siblings[j];
+      } else if (clientY < rect.top) {
+        return siblings[j];
+      }
+    }
+    return null;
+  }
+
+  function reorderDom_(st, clientX, clientY) {
+    var card = st.card;
+    var container = st.container;
+    var target = findDropTarget_(container, card, clientX, clientY);
+    if (target) {
+      if (card.nextElementSibling !== target) container.insertBefore(card, target);
+    } else if (container.lastElementChild !== card) {
+      container.appendChild(card);
+    }
+  }
+
+  function createGhost_(st) {
+    var card = st.card;
+    var rect = card.getBoundingClientRect();
+    st.rect = rect;
+    st.scaleX = rect.width / (card.offsetWidth || 1);
+    st.scaleY = rect.height / (card.offsetHeight || 1);
+    st.grabOffsetX = st.startX - rect.left;
+    st.grabOffsetY = st.startY - rect.top;
+    var ghost = card.cloneNode(true);
+    ghost.removeAttribute('data-row');
+    ghost.classList.remove('pic-order-active');
+    ghost.classList.add('pic-order-ghost');
+    ghost.style.boxSizing = 'border-box';
+    ghost.style.width = card.offsetWidth + 'px';
+    ghost.style.height = card.offsetHeight + 'px';
+    var srcPh = card.querySelector('.ph');
+    var dstPh = ghost.querySelector('.ph');
+    if (srcPh && dstPh) {
+      var pcs = getComputedStyle(srcPh);
+      dstPh.style.width = srcPh.offsetWidth + 'px';
+      dstPh.style.height = srcPh.offsetHeight + 'px';
+      dstPh.style.aspectRatio = 'auto';
+      dstPh.style.margin = pcs.margin;
+    }
+    ['.nm', '.id', '.dp'].forEach(function (sel) {
+      var src = card.querySelector(sel);
+      var dst = ghost.querySelector(sel);
+      if (src && dst) {
+        var cs = getComputedStyle(src);
+        dst.style.fontSize = cs.fontSize;
+        dst.style.lineHeight = cs.lineHeight;
+      }
+    });
+    document.body.appendChild(ghost);
+    st.ghost = ghost;
+    updateGhost_(st, st.startX, st.startY);
+  }
+
+  function activate_(st) {
+    if (state !== st || st.moved || st.active) return;
+    st.active = true;
+    st.card.classList.add('pic-order-active');
+    document.body.classList.add('pic-order-dragging');
+    createGhost_(st);
+    try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
+  }
+
+  function startDrag_(card, clientX, clientY, kind) {
+    if (!card || state) return;
+    var container = card.parentElement;
+    if (!container || !container.classList.contains('bd-body')) return;
+    if (container._picOrderSaving) {
+      setStatus_('Urutan masih disimpan...', 'saving', false);
+      return;
+    }
+    if (cardsIn_(container).length < 2) return;
+    var st = {
+      card: card, container: container, kind: kind,
+      startX: clientX, startY: clientY,
+      initialOrder: cardsIn_(container),
+      active: false, moved: false, timer: null, ghost: null
+    };
+    state = st;
+    st.timer = setTimeout(function () {
+      if (state !== st || st.moved) return;
+      activate_(st);
+    }, HOLD_MS);
+  }
+
+  function stopAutoScroll_(st) {
+    if (st && st.scrollTimer) {
+      clearTimeout(st.scrollTimer);
+      st.scrollTimer = null;
+    }
+  }
+
+  function autoScrollTick_(st) {
+    if (state !== st || !st.active) return;
+    var modal = document.getElementById('modal');
+    if (!modal) return;
+    var edge = 64;
+    var step = 0;
+    if (st.lastY < edge) step = -12;
+    else if (st.lastY > window.innerHeight - edge) step = 12;
+    if (!step) { st.scrollTimer = null; return; }
+    var before = modal.scrollTop;
+    modal.scrollTop = before + step;
+    if (modal.scrollTop === before) { st.scrollTimer = null; return; }
+    reorderDom_(st, st.lastX, st.lastY);
+    updateGhost_(st, st.lastX, st.lastY);
+    st.scrollTimer = setTimeout(function () { autoScrollTick_(st); }, 16);
+  }
+
+  function scheduleAutoScroll_(st) {
+    if (st.scrollTimer) return;
+    st.scrollTimer = setTimeout(function () { autoScrollTick_(st); }, 90);
+  }
+
+  function cleanupVisual_(st) {
+    stopAutoScroll_(st);
+    if (st.ghost && st.ghost.parentNode) st.ghost.parentNode.removeChild(st.ghost);
+    st.ghost = null;
+    st.card.classList.remove('pic-order-active');
+    document.body.classList.remove('pic-order-dragging');
+  }
+
+  function restoreOrder_(st) {
+    st.initialOrder.forEach(function (c) { st.container.appendChild(c); });
+  }
+
+  function cancelDrag_(st) {
+    if (!st) return;
+    clearTimeout(st.timer);
+    if (state === st) state = null;
+    if (!st.active) return;
+    cleanupVisual_(st);
+    restoreOrder_(st);
+  }
+
+  function saveOrder_(container, initialOrder, cards) {
+    var orders = cards.map(function (c, i) {
+      return { row: parseInt(c.getAttribute('data-row'), 10), order: i + 1 };
+    });
+    if (!orders.length) return;
+    container._picOrderSaving = true;
+    setStatus_('Menyimpan urutan PIC...', 'saving', true);
+    google.script.run
+      .withSuccessHandler(function () {
+        container._picOrderSaving = false;
+        var map = {};
+        orders.forEach(function (o) { map[o.row] = o.order; });
+        updateCurOrders_(map);
+        if (document.body.contains(container)) setStatus_('Urutan PIC tersimpan.', 'ok', false);
+      })
+      .withFailureHandler(function (e) {
+        container._picOrderSaving = false;
+        if (document.body.contains(container)) {
+          initialOrder.forEach(function (c) { container.appendChild(c); });
+          setStatus_('Gagal menyimpan urutan PIC.', 'err', false);
+          var msg = e && e.message ? e.message : String(e || '');
+          alert('Gagal menyimpan urutan PIC: ' + msg);
+        }
+      })
+      .updateBoardPicOrder({ orders: orders });
+  }
+
+  function finishDrag_(commit) {
+    var st = state;
+    if (!st) return;
+    clearTimeout(st.timer);
+    state = null;
+    if (!st.active) return;
+    cleanupVisual_(st);
+    var current = cardsIn_(st.container);
+    var changed = current.length !== st.initialOrder.length ||
+      current.some(function (c, i) { return c !== st.initialOrder[i]; });
+    if (!commit) {
+      if (changed) restoreOrder_(st);
+      return;
+    }
+    if (!changed) return;
+    saveOrder_(st.container, st.initialOrder, current);
+  }
+
+  function moveDrag_(clientX, clientY, ev) {
+    var st = state;
+    if (!st) return;
+    var dx = clientX - st.startX;
+    var dy = clientY - st.startY;
+    if (!st.active) {
+      if (Math.sqrt(dx * dx + dy * dy) > MOVE_TOL) cancelDrag_(st);
+      return;
+    }
+    if (ev && ev.cancelable) ev.preventDefault();
+    st.lastX = clientX;
+    st.lastY = clientY;
+    updateGhost_(st, clientX, clientY);
+    reorderDom_(st, clientX, clientY);
+    scheduleAutoScroll_(st);
+  }
+
+  function editableCard_(target) {
+    if (!target || !target.closest) return null;
+    return target.closest('#board .pic[data-row]');
+  }
+
+  function onTouchStart_(e) {
+    lastTouchAt = Date.now();
+    if (e.touches.length !== 1) return;
+    var card = editableCard_(e.target);
+    if (!card) return;
+    startDrag_(card, e.touches[0].clientX, e.touches[0].clientY, 'touch');
+  }
+
+  function onTouchMove_(e) {
+    lastTouchAt = Date.now();
+    var st = state;
+    if (!st || st.kind !== 'touch') return;
+    if (e.touches.length !== 1) { cancelDrag_(st); return; }
+    moveDrag_(e.touches[0].clientX, e.touches[0].clientY, e);
+  }
+
+  function onTouchEnd_() {
+    lastTouchAt = Date.now();
+    var st = state;
+    if (!st || st.kind !== 'touch') return;
+    finishDrag_(true);
+  }
+
+  function onTouchCancel_() {
+    lastTouchAt = Date.now();
+    var st = state;
+    if (!st || st.kind !== 'touch') return;
+    finishDrag_(false);
+  }
+
+  function onMouseDown_(e) {
+    if (e.button !== 0) return;
+    if (Date.now() - lastTouchAt < 800) return;
+    var card = editableCard_(e.target);
+    if (!card) return;
+    startDrag_(card, e.clientX, e.clientY, 'mouse');
+    if (state) e.preventDefault();
+  }
+
+  function onMouseMove_(e) {
+    var st = state;
+    if (!st || st.kind !== 'mouse') return;
+    moveDrag_(e.clientX, e.clientY, e);
+  }
+
+  function onMouseUp_() {
+    var st = state;
+    if (!st || st.kind !== 'mouse') return;
+    finishDrag_(true);
+  }
+
+  function initPicOrder_() {
+    var modal = document.getElementById('modal');
+    var box = modal && modal.querySelector('.modal-box');
+    var board = document.getElementById('board');
+    if (!box || !board || document.getElementById('picOrderHint')) return;
+    var hint = document.createElement('div');
+    hint.id = 'picOrderHint';
+    hint.innerHTML = '<span>Tahan lalu geser kartu PIC untuk mengubah urutannya.</span>' +
+      '<span id="picOrderStatus" class="pic-order-status"></span>';
+    var wrap = document.getElementById('boardWrap');
+    if (wrap && wrap.parentNode === box) box.insertBefore(hint, wrap);
+    else box.appendChild(hint);
+
+    board.addEventListener('touchstart', onTouchStart_, { passive: true });
+    board.addEventListener('touchmove', onTouchMove_, { passive: false });
+    board.addEventListener('touchend', onTouchEnd_, { passive: true });
+    board.addEventListener('touchcancel', onTouchCancel_, { passive: true });
+    board.addEventListener('mousedown', onMouseDown_);
+    board.addEventListener('contextmenu', function (e) {
+      if (editableCard_(e.target)) e.preventDefault();
+    });
+    board.addEventListener('dragstart', function (e) {
+      if (editableCard_(e.target)) e.preventDefault();
+    });
+    window.addEventListener('mousemove', onMouseMove_, { passive: false });
+    window.addEventListener('mouseup', onMouseUp_);
+    window.addEventListener('blur', function () {
+      var st = state;
+      if (st) finishDrag_(false);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPicOrder_);
+  } else {
+    initPicOrder_();
+  }
+})();
+</script>
