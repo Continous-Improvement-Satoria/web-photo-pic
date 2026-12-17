@@ -81,6 +81,21 @@
     #bcPrint .bc-label-s { font-size:2.8mm; color:#444; margin-top:1.5mm; }
     #bcPrint .bc-label-cap { font-size:2.6mm; font-weight:700; color:#1f5a8a; margin-top:2mm; }
 
+    /* ---- Toggle barcode pada pratinjau papan ---- */
+    .bc-board-toggle { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600;
+      color:#344054; border:1px solid var(--border-color); background:#fff; border-radius:8px;
+      padding:8px 10px; cursor:pointer; user-select:none; line-height:1; }
+    .bc-board-toggle:hover { border-color:#C9D4E4; }
+    .bc-board-toggle input { width:auto; margin:0; accent-color:var(--primary-color); cursor:pointer; }
+
+    #board .bd-lima .bd-barcode { display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:calc(5px * var(--a4-vp,1)); padding:calc(8px * var(--a4-vp,1));
+      border-top:2px solid #1f5a8a; background:#fff; }
+    #board .bd-lima .bd-barcode-qr { width:calc(120px * var(--a4-vp,1)); height:calc(120px * var(--a4-vp,1)); }
+    #board .bd-lima .bd-barcode-qr svg { width:100%; height:100%; display:block; }
+    #board .bd-lima .bd-barcode-cap { font-size:calc(10px * var(--a4-vp,1)); font-weight:700; color:#1f5a8a;
+      text-align:center; line-height:1.2; padding:0 2px; }
+
     @media (max-width:768px) {
       #nav-barcode .sidebar-label { white-space:normal; line-height:1.05; font-size:8.5px; }
       #view-barcode .bc-opt-right { align-items:flex-start; text-align:left; }

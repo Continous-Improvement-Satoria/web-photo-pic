@@ -8,6 +8,10 @@ var BC_DATA = null;
 var BC_LOADED = false;
 var BC_SEL = {};
 var BC_LAST_ZONE = '';
+var BOARD_SHOW_BARCODE = false;
+var BOARD_SHOW_CLOCK = false;
+var BC_WEBAPP_URL = '';
+var BC_URL_LOADING = false;
 
 /* ---------- NAVIGASI MENU ---------- */
 function bcShow() {
@@ -33,6 +37,7 @@ function initBarcode() {
     .withSuccessHandler(function (d) {
       BC_DATA = d || { webAppUrl: '', zones: [] };
       BC_LOADED = true;
+      BC_WEBAPP_URL = (BC_DATA && BC_DATA.webAppUrl) || BC_WEBAPP_URL;
       bcInitFilters();
       bcRenderList();
     })
@@ -179,6 +184,91 @@ function bcQrSvg(url, cellSize) {
   } catch (e) {
     return '<div style="font-size:9px;color:#B42318;text-align:center;padding-top:18px">QR gagal</div>';
   }
+}
+
+function bcPublicUrl(zoneId) {
+  var base = BC_WEBAPP_URL || (BC_DATA && BC_DATA.webAppUrl) || '';
+  if (!base) return '';
+  var sep = base.indexOf('?') >= 0 ? '&' : '?';
+  return base + sep + 'page=public&zone=' + encodeURIComponent(zoneId);
+}
+
+function bcToggleBoardBarcode(on) {
+  BOARD_SHOW_BARCODE = !!on;
+  if (BOARD_SHOW_BARCODE) BOARD_SHOW_CLOCK = false;
+  bcApplyBoardBarcode();
+}
+
+function bcToggleBoardClock(on) {
+  BOARD_SHOW_CLOCK = !!on;
+  if (BOARD_SHOW_CLOCK) BOARD_SHOW_BARCODE = false;
+  bcApplyBoardBarcode();
+}
+
+function bcSyncBoardToggles(isArea) {
+  var bWrap = document.getElementById('bcBoardToggleWrap');
+  var cWrap = document.getElementById('bcBoardClockWrap');
+  if (bWrap) bWrap.style.display = isArea ? 'none' : 'inline-flex';
+  if (cWrap) cWrap.style.display = isArea ? 'none' : 'inline-flex';
+  var bChk = document.getElementById('boardBarcodeChk');
+  if (bChk) bChk.checked = !isArea && !!BOARD_SHOW_BARCODE;
+  var cChk = document.getElementById('boardClockChk');
+  if (cChk) cChk.checked = !isArea && !!BOARD_SHOW_CLOCK;
+}
+
+function bcEnsureWebAppUrl() {
+  if (BC_WEBAPP_URL || BC_URL_LOADING) return;
+  BC_URL_LOADING = true;
+  google.script.run
+    .withSuccessHandler(function (u) {
+      BC_URL_LOADING = false;
+      BC_WEBAPP_URL = String(u || '');
+      if (BC_WEBAPP_URL) bcApplyBoardBarcode();
+    })
+    .withFailureHandler(function () { BC_URL_LOADING = false; })
+    .bcGetWebAppUrl();
+}
+
+function bcApplyBoardBarcode() {
+  var lima = document.querySelector('#board .bd-lima');
+  var isArea = !!(CUR && CUR.isAreaBoard);
+  bcSyncBoardToggles(isArea);
+  if (!lima) return;
+
+  var showClock = !isArea && !!BOARD_SHOW_CLOCK;
+  var showBarcode = !isArea && !!BOARD_SHOW_BARCODE && !showClock;
+  var needFit = false;
+
+  if (lima.classList.contains('show-clock') !== showClock) {
+    lima.classList.toggle('show-clock', showClock);
+    needFit = true;
+  }
+
+  var existing = lima.querySelector('.bd-barcode');
+  var zoneId = CUR && CUR.info ? (CUR.info.zoneId || '') : '';
+
+  if (!showBarcode || !zoneId) {
+    if (existing) { existing.remove(); needFit = true; }
+  } else if (existing && existing.getAttribute('data-zone') === zoneId) {
+    /* sudah sesuai */
+  } else {
+    var url = bcPublicUrl(zoneId);
+    if (!url) {
+      bcEnsureWebAppUrl();
+    } else {
+      var box = document.createElement('div');
+      box.className = 'bd-barcode';
+      box.setAttribute('data-zone', zoneId);
+      box.innerHTML = '<div class="bd-barcode-qr">' + bcQrSvg(url, 4) + '</div>' +
+        '<div class="bd-barcode-cap">Scan: layout &amp; papan 6S</div>';
+      if (existing) existing.remove();
+      var wrap = lima.querySelector('.bd-clock-wrap');
+      if (wrap) lima.insertBefore(box, wrap); else lima.appendChild(box);
+      needFit = true;
+    }
+  }
+
+  if (needFit && typeof fitBoard === 'function') fitBoard();
 }
 
 function bcMsg(text, ok) {
@@ -403,6 +493,12 @@ window.addEventListener('load', function () {
       if (b) { b.classList.remove('active'); b.removeAttribute('aria-current'); }
     }, true);
   });
+  var boardEl = document.getElementById('board');
+  if (boardEl && window.MutationObserver) {
+    new MutationObserver(function () { bcApplyBoardBarcode(); })
+      .observe(boardEl, { childList: true });
+  }
+  bcEnsureWebAppUrl();
   bcHandleDeepLink();
 });
 </script>

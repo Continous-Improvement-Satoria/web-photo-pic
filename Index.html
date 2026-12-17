@@ -243,6 +243,14 @@
             <option value="landscape" selected>Landscape (A4)</option>
             <option value="portrait">Vertical (A4)</option>
           </select>
+          <label id="bcBoardToggleWrap" class="bc-board-toggle" title="Tampilkan barcode zona di papan">
+            <input type="checkbox" id="boardBarcodeChk" onchange="bcToggleBoardBarcode(this.checked)">
+            <span>Barcode</span>
+          </label>
+          <label id="bcBoardClockWrap" class="bc-board-toggle" title="Tampilkan gambar jam">
+            <input type="checkbox" id="boardClockChk" onchange="bcToggleBoardClock(this.checked)">
+            <span>Jam</span>
+          </label>
           <button class="btn-sm" onclick="downloadBoard()">⬇️ Unduh</button>
           <button class="btn-sm ghost" onclick="closeModal()">✖ Tutup</button>
         </div>
